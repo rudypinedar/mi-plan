@@ -581,7 +581,7 @@ function dlgClasificar(id) {
     });
 }
 
-const VERSION_APP = "2026-11-27 · 17";
+const VERSION_APP = "2026-11-28 · 18";
 
 // ---------- lo que entra y a dónde va ----------
 // Cada entrada de dinero con los pagos que se hacen con ese dinero debajo.

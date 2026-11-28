@@ -77,6 +77,7 @@
   }
 
   // ---------- activar / desactivar ----------
+  const MINUTOS = 15; // se bloquea sola tras 15 minutos sin usarla
   const pinValido = pin => /^\d{4,6}$/.test(String(pin));
 
   // opts: { pin, prf: { credId, sal, salida } | null }
@@ -85,7 +86,7 @@
     if (!pinValido(opts.pin)) throw new Error("El código debe tener de 4 a 6 números");
     const dk = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]);
     const salPin = azar(16);
-    const m = { activo: true, v: 1, minutos: 5, pin: { sal: b64(salPin), iter: ITER, env: await envolver(dk, await kekDePin(opts.pin, salPin, ITER)) }, prf: null, credId: null, prfSal: null, fallos: 0, esperaHasta: 0 };
+    const m = { activo: true, v: 1, minutos: MINUTOS, pin: { sal: b64(salPin), iter: ITER, env: await envolver(dk, await kekDePin(opts.pin, salPin, ITER)) }, prf: null, credId: null, prfSal: null, fallos: 0, esperaHasta: 0 };
     if (opts.prf && opts.prf.salida) { m.prf = await envolver(dk, await kekDePrf(opts.prf.salida)); m.credId = opts.prf.credId; m.prfSal = opts.prf.sal; }
     // Lo que estaba en claro pasa a memoria; la meta se guarda primero (si algo se
     // interrumpe, abrirCon sabe leer lo que quedó sin cifrar).
@@ -168,7 +169,7 @@
   }
 
   const api = { SENSIBLES, activo, abierto, conHuella, get, set, quitar, listo, activar, desactivar, borrarTodo, cerrar, conPin, conSalidaPrf, conHuellaAhora, espera,
-    soportaHuella, registrarHuella, pinValido, minutos: () => (meta() && meta().minutos) || 5,
+    soportaHuella, registrarHuella, pinValido, minutos: () => MINUTOS, // igual para todos los teléfonos, aunque se haya activado con otro tiempo
     __almacen: a => { almacen = a; llave = null; memoria = null; cola = Promise.resolve(); } };
   root.Candado = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
