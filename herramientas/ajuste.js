@@ -6,6 +6,8 @@
 //
 // El archivo de ajuste (en privado/, nunca en el repo) exporta una función:
 //   module.exports = (plan, ENG) => { ...modifica plan...; return "Texto para el historial"; };
+// O, para sacar cargos de la bandeja "por clasificar":
+//   return { texto: "…", clasificados: [{ id, estado: "asignado" | "descartado", asignado_a }] };
 //
 // Antes de guardar revisa que el mes actual siga cuadrando, que no haya saldos
 // negativos ni NaN, y muestra la proyección antes y después. Guarda con control
@@ -75,13 +77,21 @@ function diferencias(a, b) {
   const r = await post({ accion: "leer" });
   if (!r.ok) throw new Error(r.error);
   const antes = r.plan, despues = copia(antes);
-  const texto = require(path.resolve(archivo))(despues, ENG);
+  const res = require(path.resolve(archivo))(despues, ENG, { porClasificar: r.porClasificar || [] });
+  const texto = typeof res === "string" ? res : res && res.texto;
+  const clasificados = (res && res.clasificados) || [];
   if (!texto || typeof texto !== "string") throw new Error("El ajuste debe devolver el texto para el historial");
+  const bandeja = new Map((r.porClasificar || []).map(x => [x.id, x]));
+  for (const c of clasificados) {
+    if (!bandeja.has(c.id)) throw new Error("No está en por clasificar: " + c.id);
+    if (!["asignado", "descartado"].includes(c.estado)) throw new Error("Estado inválido: " + c.estado);
+  }
 
   const p = problemas(despues);
   const ra = resumen(antes), rd = resumen(despues);
   console.log(`Ajuste: ${texto}\n`);
   diferencias(antes, despues).forEach(d => console.log("  " + d));
+  for (const c of clasificados) { const x = bandeja.get(c.id); console.log(`  ⇢ por clasificar: ${x.comercio || x.nota || x.id} ${x.monto ? usd(Number(x.monto)) : ""} → ${c.estado}${c.asignado_a ? " (" + c.asignado_a + ")" : ""}`); }
   console.log(`\n              antes            después`);
   console.log(`Deuda hoy     ${usd(ra.deuda).padEnd(16)} ${usd(rd.deuda)}`);
   console.log(`Sin deudas    ${String(ra.libreDe).padEnd(16)} ${rd.libreDe}`);
@@ -91,7 +101,7 @@ function diferencias(a, b) {
   if (!aplicar) { console.log("\n(Vista previa: no se guardó nada. Agrega --aplicar para guardarlo.)"); return; }
 
   despues.log = (despues.log || []).concat([{ at: Date.now(), t: texto }]).slice(-150);
-  const g = await post({ accion: "guardar", version: r.version, plan: despues });
+  const g = await post({ accion: "guardar", version: r.version, plan: despues, clasificados });
   if (!g.ok) throw new Error(g.conflicto ? "Rudy cambió algo en el teléfono mientras tanto: vuelve a correr el ajuste" : g.error);
   console.log(`\n✔ Guardado (versión ${g.version}). El teléfono lo verá al abrir la app.`);
 })().catch(e => { console.error("✖", e.message); process.exit(1); });
