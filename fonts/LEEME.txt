@@ -1,2 +1,2 @@
-Sora (solo las cifras 0-9), de Google Fonts.
+Geist (variable, solo caracteres latinos), de Vercel y Basement Studio.
 Licencia: SIL Open Font License 1.1, https://openfontlicense.org

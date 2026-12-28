@@ -79,8 +79,8 @@
   const pendientesClasificar = () => leerLS(K_CLASIFICADOS) || [];
   function guardarBandeja(lista) {
     if (!Array.isArray(lista)) return;
-    const ya = new Set(pendientesClasificar().map(x => x.id));
-    const nueva = lista.filter(x => !ya.has(x.id));
+    const ya = new Set(pendientesClasificar().map(x => x.id)); // aún no se le avisa al Sheet: manda lo que diga este teléfono
+    const nueva = lista.filter(x => !ya.has(x.id)).concat(bandeja().filter(x => ya.has(x.id)));
     const antes = JSON.stringify(bandeja());
     escribirLS(K_BANDEJA, nueva);
     if (JSON.stringify(nueva) !== antes) cb.alBandeja(nueva);
@@ -89,6 +89,12 @@
   function clasificar(id, estado, asignadoA) {
     escribirLS(K_BANDEJA, bandeja().filter(x => x.id !== id));
     escribirLS(K_CLASIFICADOS, pendientesClasificar().filter(x => x.id !== id).concat([{ id, estado, asignado_a: asignadoA || "" }]));
+  }
+
+  // Deshacer: el cargo vuelve a la bandeja, también en el Sheet si ya se había avisado
+  function reabrirCargo(cargo) {
+    escribirLS(K_BANDEJA, [cargo].concat(bandeja().filter(x => x.id !== cargo.id)));
+    escribirLS(K_CLASIFICADOS, pendientesClasificar().filter(x => x.id !== cargo.id).concat([{ id: cargo.id, estado: "pendiente", asignado_a: "" }]));
   }
 
   // ---------- subir ----------
@@ -107,11 +113,12 @@
     try {
       const r = await llamar("guardar", { version: d.version || 0, plan: d.plan, forzar: !!forzar, clasificados: clas });
       if (r.ok) {
-        const enviados = new Set(clas.map(x => x.id));
-        escribirLS(K_CLASIFICADOS, pendientesClasificar().filter(x => !enviados.has(x.id)));
+        // Solo sale de la cola lo que se mandó tal cual: si mientras subía tocó Deshacer, ese aviso va en la próxima
+        const igual = x => JSON.stringify([x.id, x.estado, x.asignado_a]), enviados = new Set(clas.map(igual));
+        escribirLS(K_CLASIFICADOS, pendientesClasificar().filter(x => !enviados.has(igual(x))));
         const ahora = local();
         // Si hubo más cambios mientras subía, siguen pendientes
-        guardarLocal(ahora.plan, { version: r.version, pendiente: JSON.stringify(ahora.plan) !== JSON.stringify(d.plan), sincronizado: Date.now() });
+        guardarLocal(ahora.plan, { version: r.version, pendiente: JSON.stringify(ahora.plan) !== JSON.stringify(d.plan) || pendientesClasificar().length > 0, sincronizado: Date.now() });
         ultimoError = "";
         cb.alEstado("", "Guardado en tu Sheet");
       } else if (r.conflicto) {
@@ -160,10 +167,10 @@
 
   function estado() {
     const d = local();
-    if (!conectado()) return { icono: "link_off", titulo: "Sin conectar", detalle: "Pega tu código de conexión para empezar." };
+    if (!conectado()) return { icono: "link_off", titulo: "Sin conectar", detalle: "Pegá tu código de conexión para empezar." };
     if (d && d.pendiente) return { icono: "cloud_upload", titulo: "Hay cambios por subir", detalle: ultimoError || "Se suben solos cuando hay señal." };
     const cuando = d && d.sincronizado ? new Date(d.sincronizado).toLocaleString("es-SV", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "—";
-    return { icono: "cloud_done", titulo: "Se guardan en tu Google Sheet privado", detalle: `Última sincronización: ${cuando}. Este teléfono guarda una copia para usarla sin señal.` };
+    return { icono: "cloud_done", titulo: "Se guardan en tu Google Sheet privado", detalle: `Última sincronización: ${cuando.replace(/\.$/, "")}. Este teléfono guarda una copia para usarla sin señal.` };
   }
 
   function iniciar(callbacks) {
@@ -174,6 +181,6 @@
     }
   }
 
-  root.Datos = { iniciar, leerCodigo, conectado, conectar, desconectar, local, cambio, subir, sincronizar, quedarmeConEste, usarRemoto, estado, bandeja, clasificar, estadosCuenta, accion };
+  root.Datos = { iniciar, leerCodigo, conectado, conectar, desconectar, local, cambio, subir, sincronizar, quedarmeConEste, usarRemoto, estado, bandeja, clasificar, reabrirCargo, estadosCuenta, accion };
   if (typeof module !== "undefined" && module.exports) module.exports = root.Datos;
 })(typeof self !== "undefined" ? self : this);

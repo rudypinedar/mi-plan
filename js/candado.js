@@ -164,7 +164,7 @@
     const m = meta(); if (!m || !m.prf) return { ok: false, error: "El desbloqueo con Face ID o huella no está configurado" };
     let salida;
     try { salida = await salidaHuella(m.credId, m.prfSal); } catch (_) { return { ok: false, error: "Se canceló o no se reconoció tu rostro o tu huella" }; }
-    if (!salida) return { ok: false, error: "Este navegador no entregó la llave; usa tu código" };
+    if (!salida) return { ok: false, error: "Este navegador no entregó la llave; usá tu código" };
     return conSalidaPrf(salida);
   }
 

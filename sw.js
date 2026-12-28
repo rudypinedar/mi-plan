@@ -2,8 +2,8 @@
 // La app: primero la red y, si no hay señal, la copia guardada.
 // Las letras de Google: primero la copia (no cambian).
 // Las llamadas al Sheet (Apps Script) nunca se guardan aquí.
-const CACHE = "miplan-v25";
-const BASE = ["./", "index.html", "css/app.css", "js/tema.js", "js/motor.js", "js/candado.js", "js/datos.js", "js/app.js", "manifest.json", "icono-v2.png", "icono-v2-192.png", "fonts/sora-cifras.woff2"];
+const CACHE = "miplan-v33";
+const BASE = ["./", "index.html", "css/tokens.css", "css/app.css", "js/tema.js", "js/motor.js", "js/calculos.js", "js/candado.js", "js/datos.js", "js/app.js", "js/pantallas.js", "js/secciones.js", "js/detalles.js", "js/efectos.js", "js/notificaciones.js", "manifest.json", "icono-v3.png", "icono-v3-192.png", "icono-v3-180.png", "badge-96.png", "fonts/geist-latin.woff2"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting()));
@@ -34,3 +34,47 @@ self.addEventListener("fetch", e => {
     }).catch(() => caches.match(navega ? "./" : req, { ignoreSearch: true }).then(r => r || caches.match(clave) || caches.match("./")))
   );
 });
+
+// ---------- notificaciones ----------
+// El script de Google manda { titulo, texto, url, tag }. Pase lo que pase se muestra algo:
+// el iPhone le quita el permiso a la app si llega un aviso y no aparece nada.
+self.addEventListener("push", e => {
+  let d = null;
+  try { d = e.data && e.data.json(); } catch (_) { /* no venía como JSON */ }
+  e.waitUntil(mostrarAviso(d && typeof d === "object" ? d : {}));
+});
+
+async function mostrarAviso(d) {
+  const texto = (v, max, otro) => (typeof v === "string" && v ? v.slice(0, max) : otro);
+  try {
+    await self.registration.showNotification(texto(d.titulo, 120, "Mi plan"), {
+      body: texto(d.texto, 300, "Tenés un aviso nuevo."), tag: texto(d.tag, 120, "aviso"),
+      icon: "icono-v3-192.png", badge: "badge-96.png", lang: "es-SV", data: { url: rutaAviso(d.url) },
+    });
+  } catch (_) { await self.registration.showNotification("Mi plan", { body: "Tenés un aviso nuevo." }); }
+  // Contador en el ícono: avisos que todavía no viste. Al abrir la app vuelve a cero (js/notificaciones.js)
+  try {
+    if (!self.navigator.setAppBadge) return;
+    const abiertas = await self.clients.matchAll({ type: "window" });
+    if (abiertas.some(c => c.visibilityState === "visible")) return;
+    await self.navigator.setAppBadge(Math.max(1, (await self.registration.getNotifications()).length));
+  } catch (_) { /* el contador es un extra */ }
+}
+
+// Solo rutas de la propia app: "./" con parámetros simples
+const rutaAviso = u => (typeof u === "string" && /^\.\/(\?[\w=&%.~-]*)?$/.test(u) ? u : "./");
+
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const url = new URL(rutaAviso(e.notification.data && e.notification.data.url), self.registration.scope).href;
+  e.waitUntil(abrirApp(url));
+});
+
+// Si la app ya está abierta se usa esa ventana; si no, se abre una
+async function abrirApp(url) {
+  const abiertas = (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).filter(c => c.url.startsWith(self.registration.scope));
+  if (abiertas[0]) {
+    try { const c = await abiertas[0].focus(); await c.navigate(url); return; } catch (_) { /* no dejó: se abre otra */ }
+  }
+  await self.clients.openWindow(url);
+}

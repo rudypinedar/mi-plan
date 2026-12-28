@@ -5,7 +5,8 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 
-const APP = fs.readFileSync(path.join(__dirname, "..", "js", "app.js"), "utf8");
+// La interfaz está repartida en tres archivos: se revisan juntos
+const APP = ["app.js", "pantallas.js", "secciones.js"].map(f => fs.readFileSync(path.join(__dirname, "..", "js", f), "utf8")).join("\n");
 
 test("app.js: días, plazos y montos del plan no entran al HTML sin protección", () => {
   const malos = [];
@@ -39,12 +40,12 @@ test("app.js: cuándo pagar en una ventana (entre tal y tal fecha, entre hoy y�
   const ini = APP.indexOf("function textoVence("), fin = APP.indexOf("\n}\n", ini);
   assert.ok(ini > 0, "falta textoVence");
   const tv = new Function(APP.slice(ini, fin + 2) + "; return textoVence;")();
-  assert.deepEqual(tv(3, 10, 10, "4 dic", "11 dic", "11 dic"), { c: "later", t: "Paga entre el 4 dic y el 11 dic" });
-  assert.deepEqual(tv(0, 2, 2, "24 nov", "26 nov", "26 nov"), { c: "now", t: "Paga entre hoy y el 26 nov" });
-  assert.deepEqual(tv(-5, 0, 2, "19 nov", "24 nov", "26 nov"), { c: "now", t: "Paga hoy" }, "otro banco: el último día es 2 antes");
-  assert.deepEqual(tv(-5, -1, 1, "19 nov", "24 nov", "26 nov"), { c: "now", t: "Paga hoy" }, "pasó el margen pero todavía no vence");
+  assert.deepEqual(tv(3, 10, 10, "4 dic", "11 dic", "11 dic"), { c: "later", t: "Pagá entre el 4 dic y el 11 dic" });
+  assert.deepEqual(tv(0, 2, 2, "24 nov", "26 nov", "26 nov"), { c: "now", t: "Pagá entre hoy y el 26 nov" });
+  assert.deepEqual(tv(-5, 0, 2, "19 nov", "24 nov", "26 nov"), { c: "now", t: "Pagá hoy" }, "otro banco: el último día es 2 antes");
+  assert.deepEqual(tv(-5, -1, 1, "19 nov", "24 nov", "26 nov"), { c: "now", t: "Pagá hoy" }, "pasó el margen pero todavía no vence");
   assert.deepEqual(tv(-9, -3, -1, "x", "y", "23 nov"), { c: "late", t: "Venció el 23 nov" });
-  assert.deepEqual(tv(5, 5, 5, "29 nov", "29 nov", "29 nov"), { c: "later", t: "Paga el 29 nov" });
+  assert.deepEqual(tv(5, 5, 5, "29 nov", "29 nov", "29 nov"), { c: "later", t: "Pagá el 29 nov" });
   assert.ok(!/Págalo ya|por transferencia tarda/.test(APP), "quedan textos viejos");
 });
 
