@@ -52,3 +52,9 @@ test("app.js: el aviso de tarjeta para cancelar usa el motor y cierra con confir
   assert.ok(APP.includes("ENG.porCancelar(S, k)"), "el aviso no usa ENG.porCancelar");
   assert.ok(/case "cancelada":[^\n]*confirmDlg\(/.test(APP), "cancelar la tarjeta no pide confirmación");
 });
+
+test("app.js: los avisos de tarjeta restan lo pagado desde el corte y todo pago guarda su fecha", () => {
+  assert.equal((APP.match(/ENG\.pagosDeTarjeta\(/g) || []).length, 2, "contado y mínimo usan el motor");
+  assert.ok(!/dueAbs\(k, dueDe\(x\)\)|dueAbs\(k, dueDe\(i\)\)/.test(APP), "una pantalla calcula el vencimiento sin venceDe");
+  assert.ok(/tag: "reponer"[^\n]*paidAt: hoyISO\(\)/.test(APP), "reponer la tarjeta no guarda la fecha");
+});

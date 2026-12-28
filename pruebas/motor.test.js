@@ -208,3 +208,42 @@ test("tarjeta para cancelar: avisa solo cuando no tiene saldo, cuotas ni cargos"
   t.closed = true;
   assert.deepEqual(ENG.porCancelar(s, k), [], "ya cancelada, no avisa más");
 });
+
+test("pagos de una tarjeta desde el corte: cuenta los del mes anterior y no lo que otros deben", () => {
+  const s = iniciar(planEjemplo()), k1 = s.current, d = ENG.debtById(s, "tB"); d.balance = 5000;
+  const m1 = s.months[k1]; m1.items = [];
+  const k2 = ENG.keyAdd(k1, 1); s.months[k2] = { key: k2, items: [], interest: {} }; s.current = k2;
+  const add = (k, o) => s.months[k].items.push(Object.assign({ id: ENG.uid(), kind: "manual", source: "salary", payWith: d.payWith, paid: false, paidAmount: null }, o));
+  const pagado = (amount, paidAt, o) => Object.assign({ amount, paid: true, paidAmount: amount }, paidAt ? { paidAt } : {}, o);
+  add(k1, pagado(100, "2030-02-01", { debtId: "tB" }));                      // antes del corte: ya venía en el estado
+  add(k1, pagado(110, "2030-02-16", { debtId: "tB" }));                   // mes anterior, después del corte
+  add(k1, pagado(20, "2030-02-23"));                                         // gasto que se paga con la tarjeta, sin deuda ligada
+  add(k1, pagado(70, null, { debtId: "tB" }));                               // sin fecha y de otro mes: no se sabe, no cuenta
+  add(k1, pagado(60, "2030-02-23", { debtId: "tB", debtSign: 1 }));          // una compra no es un pago
+  add(k2, pagado(25, null, { debtId: "tB", source: "extra" }));              // sin fecha, del mes en curso
+  add(k2, { amount: 300, debtId: "tB" });
+  add(k2, { amount: 40, debtId: "tB", source: "extra", tag: "reponer" });
+  add(k2, { amount: 80, debtId: "tB", source: "extra" });                // lo que otra persona tiene que reponer
+  add(k2, { amount: 9.5, debtId: "tB", vence: "2030-04-05" });               // entra en el corte siguiente
+  const r = ENG.pagosDeTarjeta(s, d, "2030-02-08", k2, "2030-03-04");
+  assert.deepEqual(r, { pagado: 155, pendiente: 340, total: 495 });
+});
+
+test("vencimiento de una compra según el corte de la tarjeta", () => {
+  const v = (cut, due, f) => ENG.venceCompra({ cut, due }, f);
+  assert.equal(v(3, 28, "2026-12-23"), "2027-01-28", "después del corte: se paga en el siguiente");
+  assert.equal(v(3, 28, "2026-12-02"), "2026-12-28", "antes del corte");
+  assert.equal(v(8, 3, "2026-12-27"), "2027-02-03", "el pago cae el mes después del corte");
+  assert.equal(v(8, 3, "2026-12-08"), "2027-01-03", "el mismo día del corte cuenta en ese corte");
+  assert.equal(v(21, 31, "2027-02-10"), "2027-02-28", "mes corto");
+  assert.equal(ENG.venceCompra({ cut: null, due: 3 }, "2026-12-01"), null);
+});
+
+test("un puntual con su propia fecha de vencimiento la conserva, y recalcular no borra la fecha de pago", () => {
+  const s = planEjemplo(); s.oneoffs.push({ id: "ov", month: s.startKey, name: "Compra después del corte", cat: "Hogar", payWith: "BANCO B", amount: 9.5, vence: "2030-03-05" });
+  iniciar(s); const k = s.current, it = () => s.months[k].items.find(i => i.name === "Compra después del corte");
+  assert.equal(it().vence, "2030-03-05");
+  ENG.marcar(s, it(), true); it().paidAt = "2030-01-25";
+  ENG.recalcular(s, k);
+  assert.equal(it().paid, true); assert.equal(it().paidAt, "2030-01-25"); assert.equal(it().vence, "2030-03-05");
+});

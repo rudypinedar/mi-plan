@@ -589,8 +589,9 @@ function eventosDelPlan(plan, estados, hoy, dias) {
   meses.forEach(function (k) {
     (plan.months[k].items || []).forEach(function (it) {
       if (it.source !== 'salary' || it.envelope || it.paid || it.autoPaid || !(it.amount > 0)) return;
-      var dia = diaDePago_(plan, it); if (!dia) return;
-      var fecha = fechaDePago_(k, dia);
+      var dia = diaDePago_(plan, it); if (!dia && !it.vence) return;
+      // Una compra que entra en el corte siguiente trae su propia fecha (it.vence)
+      var fecha = /^\d{4}-\d{2}-\d{2}$/.test(it.vence || '') ? it.vence : fechaDePago_(k, dia);
       if (fecha < hoy || fecha > fin) return;
       var clave = fecha + '|' + (it.payWith || it.name);
       var g = grupos[clave] = grupos[clave] || { fecha: fecha, pw: it.payWith || '', items: [], fuentes: {} };

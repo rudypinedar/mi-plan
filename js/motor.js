@@ -118,6 +118,7 @@
       if (o.auto === "puenteRepay") amount = s.puente || 0;
       if (!amount) continue;
       const it = add({ kind: "oneoff", name: o.name, cat: o.cat, payWith: o.payWith, amount, debtId: o.debtId, note: o.note });
+      if (o.vence) it.vence = o.vence; // fecha de pago propia (compra que entra en el corte siguiente)
       // Un puntual puede ser sobre (p. ej. regalos de Navidad): se le anotan las compras
       if (o.envelope) { it.envelope = true; it.spent = []; it.recId = "o_" + o.id; if (o.icon) it.icon = o.icon; }
       if (o.debtId) proj[o.debtId] -= amount;
@@ -303,7 +304,7 @@
     const used = new Set();
     for (const o of old.items.filter(i => i.paid && i.kind !== "manual")) {
       const n = m.items.find(i => !used.has(i.id) && i.name === o.name && i.kind === o.kind);
-      if (n) { used.add(n.id); if (n.autoPaid) { effect(s, n, -1); } n.paid = true; n.paidAmount = o.paidAmount; effect(s, n, 1); }
+      if (n) { used.add(n.id); if (n.autoPaid) { effect(s, n, -1); } n.paid = true; n.paidAmount = o.paidAmount; if (o.paidAt) n.paidAt = o.paidAt; effect(s, n, 1); }
       else { m.items.push(o); effect(s, o, 1); }
     }
     for (const o of keepManual) { m.items.push(o); if (o.paid) effect(s, o, 1); }
@@ -312,6 +313,35 @@
     if (old.debtStart != null) m.debtStart = old.debtStart;
     s.months[k] = m;
     return m;
+  }
+
+  // Cuánto se le paga a una tarjeta por el estado de cuenta que cortó el día "corte" y vence el día "hasta" (AAAA-MM-DD).
+  // Cuenta su pago, sus cuotas 0% y los gastos que se pagan con ella.
+  // - pagado: lo marcado después del corte, aunque sea de un mes del plan anterior. Sin fecha guardada solo cuenta el mes k.
+  // - pendiente: lo que falta por pagar en el mes k y vence a tiempo. No cuenta lo que otra persona tiene que reponer
+  //   (dinero que todavía no llega), solo lo que sale del presupuesto.
+  function pagosDeTarjeta(s, d, corte, k, hasta) {
+    const ids = new Set([d.id].concat(s.debts.filter(x => x.parent === d.id).map(x => x.id)));
+    const esSuyo = i => i.source !== "income" && !i.envelope && (i.debtSign ?? -1) === -1 && (ids.has(i.debtId) || (!!d.payWith && i.payWith === d.payWith));
+    let pagado = 0, pendiente = 0;
+    for (const [mk, m] of Object.entries(s.months)) for (const i of m.items) {
+      if (!esSuyo(i)) continue;
+      if (i.paid) { if (i.paidAt ? String(i.paidAt) > String(corte) : mk === k) pagado += i.paidAmount ?? i.amount; }
+      else if (mk === k && (i.source === "salary" || i.tag === "reponer") && !(i.vence && hasta && i.vence > hasta)) pendiente += i.amount;
+    }
+    return { pagado: r2(pagado), pendiente: r2(pendiente), total: r2(pagado + pendiente) };
+  }
+
+  // Cuándo se paga una compra hecha con tarjeta: entra en el primer corte que viene (el mismo día cuenta)
+  // y se paga en el primer día de pago después de ese corte. Fechas AAAA-MM-DD.
+  function venceCompra(d, fecha) {
+    if (!d || !d.cut || !d.due) return null;
+    const [y, m, dia] = String(fecha).split("-").map(Number); if (!dia) return null;
+    let k = `${y}-${String(m).padStart(2, "0")}`;
+    if (dia > d.cut) k = keyAdd(k, 1);
+    if (d.due <= d.cut) k = keyAdd(k, 1);
+    const [yy, mm] = k.split("-").map(Number);
+    return `${k}-${String(Math.min(d.due, new Date(yy, mm, 0).getDate())).padStart(2, "0")}`;
   }
 
   // Tarjetas que Rudy quiere cancelar (d.cancelar): quedan listas cuando no tienen saldo, ni cuotas 0% abiertas,
@@ -329,6 +359,6 @@
 
   return {
     seed, seedFechas, project, spentOf, generate, effect, totals, keyAdd, label, longLabel, sched, r2, uid, debtById, fundById,
-    deudaTotal, mesesOrdenados, buscarItem, marcar, anotarGasto, resumenCierre, cerrarMes, iniciarSiguiente, reabrirMes, recalcular, recibirSalario, porCancelar,
+    deudaTotal, mesesOrdenados, buscarItem, marcar, anotarGasto, resumenCierre, cerrarMes, iniciarSiguiente, reabrirMes, recalcular, recibirSalario, porCancelar, pagosDeTarjeta, venceCompra,
   };
 });

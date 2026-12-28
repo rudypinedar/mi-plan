@@ -404,8 +404,11 @@ test("recordatorios: lo que no trae día usa el de su destino o el de su tarjeta
       { name: "Mamá", source: "salary", payWith: "FAMILIA", amount: 150 },
       { name: "Escuela cuota", source: "salary", payWith: "Débito", amount: 90 },
       { name: "Sin fecha", source: "salary", payWith: "Débito", amount: 5 },
+      { name: "Compra después del corte", source: "salary", payWith: "BANCO A", amount: 9.5, vence: "2031-01-16" },
     ] } },
   };
+  // Trae su propia fecha (entra en el corte siguiente): no avisa con el pago de este mes
+  assert.ok(ctx.eventosDelPlan(plan, [], "2030-11-20", 60).some(e => e.fecha === "2031-01-16" && /\$9\.50/.test(e.titulo)));
   const t = JSON.parse(JSON.stringify(ctx.eventosDelPlan(plan, [], "2030-11-20", 40))).filter(e => /Pagar/.test(e.titulo)).map(e => e.fecha + " " + e.titulo);
   assert.deepEqual(t, ["2030-11-20 Pagar FAMILIA · $150.00 · pago del 20 · vence hoy", "2030-12-08 Pagar Débito · $90.00 · pago del 30 · vence mañana", "2030-12-16 Pagar BANCO A · $23.00 · pago del 20 · vence mañana"]);
 });

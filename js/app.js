@@ -328,7 +328,7 @@ function textoVence(dIni, dFin, dDue, ini, fin, due) {
 function cuandoDe(it, k, m) {
   if (it.paid || !esPago(it) || !(it.amount > 0)) return null;
   const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
-  const dd = dueDe(it), due = dd ? dueAbs(k, dd) : null;
+  const due = venceDe(it, k);
   if (!due) return { c: "free", t: "Sin fecha" };
   const mas = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const dias = d => Math.round((d - hoy) / 864e5);
@@ -352,6 +352,11 @@ const PAY_LABEL = { "Débito": "Desde tu cuenta", "Cuenta de ahorro": "A tu cuen
 const payLabel = k => etq(k).nombre || PAY_LABEL[k] || k || "Otros";
 const MONTHS_LONG = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 function dueAbs(k, day) { if (!day) return null; const [y, m] = k.split("-").map(Number); const dd = dueDate(k, day); return new Date(dd.m < m ? y + 1 : y, dd.m - 1, dd.d); }
+// Fecha en que vence un pago: la suya (it.vence, compras que entran en el corte siguiente) o su día de pago en el mes del plan
+function venceDe(it, k) {
+  const v = /^(\d{4})-(\d{2})-(\d{2})$/.exec(it.vence || "");
+  return v ? new Date(+v[1], +v[2] - 1, +v[3]) : dueAbs(k, dueDe(it));
+}
 function dueTxt(date) {
   const t = new Date(); t.setHours(0, 0, 0, 0); const n = Math.round((date - t) / 864e5);
   const base = `${date.getDate()} ${MESC[date.getMonth()]}`;
@@ -417,8 +422,8 @@ function donut(m) {
 function calStrip(m, k) {
   const { start, end } = periodDates(k); const today = new Date(); today.setHours(0, 0, 0, 0);
   const days = new Map();
-  for (const x of m.items.filter(x => x.source === "salary" && !x.envelope && dueDe(x))) {
-    const d = dueAbs(k, dueDe(x)); const key = d.toDateString(); if (!days.has(key)) days.set(key, { pend: 0, paid: 0, lines: new Map() });
+  for (const x of m.items.filter(x => x.source === "salary" && !x.envelope && venceDe(x, k))) {
+    const d = venceDe(x, k); const key = d.toDateString(); if (!days.has(key)) days.set(key, { pend: 0, paid: 0, lines: new Map() });
     const o = days.get(key); const lbl = x.autoPaid ? "Planilla" : payLabel(x.payWith);
     if (x.paid) o.paid++; else { o.pend++; o.lines.set(lbl, (o.lines.get(lbl) || 0) + x.amount); }
   }
@@ -442,7 +447,7 @@ function groupsOf(m, k, filtro) {
     map.get(key).items.push(x);
   }
   const gs = [...map.values()].map(g => {
-    const dues = g.items.filter(i => dueDe(i) && !i.paid).map(i => dueAbs(k, dueDe(i))).sort((a, b) => a - b);
+    const dues = g.items.filter(i => !i.paid).map(i => venceDe(i, k)).filter(Boolean).sort((a, b) => a - b);
     const total = g.items.reduce((a, i) => a + (i.paid ? i.paidAmount : i.amount), 0);
     const pend = g.items.filter(i => !i.paid && i.amount > 0);
     return Object.assign(g, { due: dues[0] || null, total, pend, done: !pend.length });
@@ -497,34 +502,31 @@ function ultimoEstado(d) {
 }
 // Mes del plan al que pertenece una fecha de pago (del 20 al 19)
 function mesDeFecha(f) { const [y, m, d] = String(f).split("-").map(Number); return d >= 20 ? `${y}-${String(m).padStart(2, "0")}` : ENG.keyAdd(`${y}-${String(m).padStart(2, "0")}`, -1); }
-// Lo que el plan paga a una tarjeta en un mes (incluye las cuotas 0% que van dentro del pago)
-function planPagaTarjeta(d, k) {
-  const m = S.months[k]; if (!m) return null;
-  const ids = new Set([d.id].concat(S.debts.filter(x => x.parent === d.id).map(x => x.id)));
-  return ENG.r2(m.items.filter(i => ids.has(i.debtId) && (i.debtSign ?? -1) === -1 && i.source !== "income").reduce((a, i) => a + (i.paid ? i.paidAmount : i.amount), 0));
-}
-// Avisos: para no pagar intereses hay que pagar el "pago de contado" del estado; si el plan paga menos, avisar
+// Avisos: para no pagar intereses hay que pagar el "pago de contado" del estado. Se restan los pagos hechos
+// desde el corte (aunque sean del mes anterior); si con lo que queda en el plan no alcanza, avisar.
 function avisosContado(k) {
   const out = [], hoy = hoyISO();
   for (const d of S.debts.filter(x => x.kind === "card" && !x.closed)) {
     const e = ultimoEstado(d); if (!e || !(num(e.pago_contado) > 0) || !e.fecha_pago || String(e.fecha_pago) < hoy) continue;
-    if (mesDeFecha(e.fecha_pago) !== k) continue;
-    const paga = planPagaTarjeta(d, k); if (paga == null) continue;
-    if (paga + 0.5 < num(e.pago_contado)) out.push({ d, e, paga });
+    if (mesDeFecha(e.fecha_pago) !== k || !S.months[k]) continue;
+    const p = ENG.pagosDeTarjeta(S, d, e.fecha_corte, k, e.fecha_pago), falta = ENG.r2(num(e.pago_contado) - p.total);
+    if (falta > 0.5) out.push({ d, e, p, falta });
   }
   return out;
 }
-// Avisos: el banco pide un mínimo mayor que lo que paga el plan ese mes
+// Avisos: el banco pide un mínimo mayor que lo que ya se pagó desde el corte más lo que queda en el plan
 function avisosMinimo(k) {
   const out = [];
   for (const d of S.debts.filter(x => x.kind === "card" && !x.closed)) {
     const e = ultimoEstado(d); if (!e || !(num(e.pago_minimo) > 0) || !e.fecha_pago) continue;
-    if (mesDeFecha(e.fecha_pago) !== k) continue;
-    const paga = planPagaTarjeta(d, k); if (paga == null) continue;
-    if (paga + 0.009 < num(e.pago_minimo)) out.push({ d, e, paga });
+    if (mesDeFecha(e.fecha_pago) !== k || !S.months[k]) continue;
+    const p = ENG.pagosDeTarjeta(S, d, e.fecha_corte, k, e.fecha_pago);
+    if (p.total + 0.009 < num(e.pago_minimo)) out.push({ d, e, p });
   }
   return out;
 }
+// "Ya le pagaste $X desde el corte y en tu plan quedan $Y"
+const textoPagado = p => p.pagado > 0.004 ? `Ya le pagaste ${fmt(p.pagado)} desde el corte y en tu plan quedan ${fmt(p.pendiente)}` : `Tu plan le paga ${fmt(p.pendiente)}`;
 function fechaCorta(f) { const [y, m, d] = String(f).split("-").map(Number); return d ? `${d} ${MESC[m - 1]}` : ""; }
 
 // Sugerencias: a dónde mandó Rudy cada comercio la última vez (se guarda en el plan)
@@ -618,7 +620,7 @@ function reponerTarjeta(m, cardId) {
   const gastos = m.items.filter(x => x.envelope).flatMap(e => (e.spent || []).filter(g => g.cardId === cardId && !g.repuesto));
   const total = ENG.r2(gastos.reduce((a, g) => a + g.amount, 0)); if (total <= 0) return;
   will(`Repusiste ${fmt(total)} a ${d.name}`);
-  const it = { id: ENG.uid(), kind: "manual", source: "extra", tag: "reponer", cat: "Tarjetas", name: `Reponer ${d.name}`, payWith: d.payWith, amount: total, debtId: d.id, debtSign: -1, paid: true, paidAmount: total, note: `${gastos.length} ${gastos.length === 1 ? "gasto" : "gastos"} del día a día pagados con la tarjeta` };
+  const it = { id: ENG.uid(), kind: "manual", source: "extra", tag: "reponer", cat: "Tarjetas", name: `Reponer ${d.name}`, payWith: d.payWith, amount: total, debtId: d.id, debtSign: -1, paid: true, paidAmount: total, paidAt: hoyISO(), note: `${gastos.length} ${gastos.length === 1 ? "gasto" : "gastos"} del día a día pagados con la tarjeta` };
   m.items.push(it); ENG.effect(S, it, 1);
   for (const g of gastos) g.repuesto = it.id;
   changed(); render(); toast(`Listo: repusiste ${fmt(total)} a ${d.name}`, true);
@@ -746,7 +748,7 @@ function vMes() {
     const amtOf = re => { const it = m.items.find(x => re.test(x.name) && !x.paid); return it ? it.amount : 0; };
     if (hon && !hon.paid && (day >= 28 || day <= 3)) { const iva = amtOf(/^IVA cobrado/), osc = amtOf(/^Contador · mensualidad/), ret = amtOf(/^Retención 10% del contador/); B.note += `<div class="paynote">${ms("receipt_long")}<b>¿Llegaron los honorarios?</b><ul>${iva ? `<li>Separa ${fmt(iva)} de IVA a tu cuenta de impuestos</li>` : ""}${osc ? `<li>Transfiere ${fmt(osc)} ${esc(S.etiquetas && S.etiquetas.contador ? "a " + S.etiquetas.contador : "al contador")} y aparta ${fmt(ret)} de retención</li>` : ""}<li>El resto (${fmt(hon.amount)}) es tuyo</li></ul><button class="btn" data-act="toggle" data-id="${esc(hon.id)}">Ya llegaron</button></div>`; }
   }
-  if (nextG) { const d = dueTxt(nextG.due), xs = nextG.pend.filter(x => dueDe(x) && dueAbs(k, dueDe(x)).getTime() === nextG.due.getTime()), uno = xs.length === 1;
+  if (nextG) { const d = dueTxt(nextG.due), xs = nextG.pend.filter(x => { const v = venceDe(x, k); return v && v.getTime() === nextG.due.getTime(); }), uno = xs.length === 1;
     B.next = `<div class="nextup ${d.c}"><span>Próximo pago</span><b>${esc(uno ? xs[0].name : nextG.label + " · " + xs.length + " pagos")}</b><em>${d.t}</em><strong class="num">${fmt(xs.reduce((a, x) => a + x.amount, 0))}</strong></div>`; }
   B.chips = fechas.length ? `<div class="chips">${fechas.map(f => `<span class="chip">${ms("cake")}${esc(f.name)} · ${nro(f.d)} ${MESC[f.m - 1]}${f.amount ? ` · ${fmt0(f.amount)}` : ""}</span>`).join("")}</div>` : "";
   const envs = m.items.filter(x => x.envelope && x.source === "salary");
@@ -778,8 +780,8 @@ function vMes() {
      </div></details></section>`;
   if (PREVIEW) { B.hero = B.hero.split('<div class="qa">')[0]; B.end = ""; }
   B.pc = !PREVIEW && k === S.current && !m.closed ? bandejaHTML() : "";
-  if (!PREVIEW && !m.closed) for (const a of avisosContado(k)) B.note += `<div class="paynote aviso-min">${ms("receipt_long")}<b>${esc(a.d.name)}: el estado de cuenta dice ${fmt(num(a.e.pago_contado))} para no pagar intereses</b><span class="small muted">Tu plan le paga ${fmt(a.paga)} antes del ${esc(fechaCorta(a.e.fecha_pago))}. Si el estado es correcto, ajusta el pago de la tarjeta o pídeme el ajuste.</span><button class="btn" data-act="debt" data-id="${esc(a.d.id)}">Ver la tarjeta</button></div>`;
-  if (!PREVIEW && !m.closed) for (const a of avisosMinimo(k)) B.note += `<div class="paynote aviso-min">${ms("warning")}<b>${esc(a.d.name)}: el banco pide un mínimo de ${fmt(num(a.e.pago_minimo))}</b><span class="small muted">Tu plan le paga ${fmt(a.paga)} este mes. Págale al menos el mínimo antes del ${fechaCorta(a.e.fecha_pago)} para evitar recargos.</span><button class="btn" data-act="debt" data-id="${esc(a.d.id)}">Ver la tarjeta</button></div>`;
+  if (!PREVIEW && !m.closed) for (const a of avisosContado(k)) B.note += `<div class="paynote aviso-min">${ms("receipt_long")}<b>${esc(a.d.name)}: el estado de cuenta dice ${fmt(num(a.e.pago_contado))} para no pagar intereses</b><span class="small muted">${textoPagado(a.p)}: faltan ${fmt(a.falta)} antes del ${esc(fechaCorta(a.e.fecha_pago))}. Si el estado es correcto, ajusta el pago de la tarjeta o pídeme el ajuste.</span><button class="btn" data-act="debt" data-id="${esc(a.d.id)}">Ver la tarjeta</button></div>`;
+  if (!PREVIEW && !m.closed) for (const a of avisosMinimo(k)) B.note += `<div class="paynote aviso-min">${ms("warning")}<b>${esc(a.d.name)}: el banco pide un mínimo de ${fmt(num(a.e.pago_minimo))}</b><span class="small muted">${textoPagado(a.p)}. Págale al menos el mínimo antes del ${esc(fechaCorta(a.e.fecha_pago))} para evitar recargos.</span><button class="btn" data-act="debt" data-id="${esc(a.d.id)}">Ver la tarjeta</button></div>`;
   if (!PREVIEW && !m.closed && k === S.current) for (const c of ENG.porCancelar(S, k).filter(c => c.lista)) B.note += `<div class="paynote">${ms("credit_card_off")}<b>Ya puedes cancelar la ${esc(c.d.name.replace(/^Tarjeta /, ""))}</b><span class="small muted">Está en cero, sin cuotas ni cargos automáticos. Llama a ${esc(c.d.bank || "tu banco")}${c.d.phone ? ` (${esc(c.d.phone)})` : ""}, pide el cierre y una constancia de saldo cero.</span><button class="btn" data-act="cancelada" data-id="${esc(c.d.id)}">Ya la cancelé</button></div>`;
   B.ins = insight(m, k);
   B.donut = donut(m);
@@ -1101,7 +1103,7 @@ function dlgItem(it, k) {
     ${fld("Nombre", "name", it.name)}
     <div class="grid2">${fld("Monto previsto", "amount", it.amount, "number")}${fld("Monto real pagado", "paid", it.paid ? it.paidAmount : "", "number", 'placeholder="Igual al previsto"')}</div>
     ${fld("Se paga con", "payWith", it.payWith || "")}${fld("Nota", "note", it.note || "")}
-    ${esPago(it) ? `<div class="grid2">${sel("Sale del", "fuente", fuenteDe(it), [["20", "Pago del 20 (salario)"], ["30", "Pago del 30 (honorarios)"]])}${fld("No pagar antes de", "noAntes", it.noAntes || "", "date")}</div>` : ""}
+    ${esPago(it) ? `<div class="grid2">${sel("Sale del", "fuente", fuenteDe(it), [["20", "Pago del 20 (salario)"], ["30", "Pago del 30 (honorarios)"]])}${fld("No pagar antes de", "noAntes", it.noAntes || "", "date")}</div>${fld("Vence el (solo si no es el día de siempre)", "vence", it.vence || "", "date")}` : ""}
     <div class="actions"><button class="btn danger" value="del">Eliminar</button><button class="btn ghost" value="cancel">Cancelar</button><button class="btn primary" value="ok">${it.paid ? "Guardar" : "Guardar"}</button></div>`,
     f => {
       const before = balSnap(); setTimeout(() => celebrate(before), 50);
@@ -1110,8 +1112,9 @@ function dlgItem(it, k) {
       it.name = g(f, "name") || it.name; it.amount = ENG.r2(num(g(f, "amount"))); it.payWith = g(f, "payWith"); it.note = g(f, "note");
       if (f.elements.fuente) { const a = g(f, "fuente") === "20" ? "20" : "30"; if (a !== fuenteDe(it)) { it.fuente = a; S.fuentesPref = Object.assign({}, S.fuentesPref || {}, { [claveFuente(it)]: a }); } }
       if (f.elements.noAntes) { const na = g(f, "noAntes"); if (/^\d{4}-\d{2}-\d{2}$/.test(na)) it.noAntes = na; else delete it.noAntes; }
+      if (f.elements.vence) { const ve = g(f, "vence"); if (/^\d{4}-\d{2}-\d{2}$/.test(ve)) it.vence = ve; else delete it.vence; }
       const p = g(f, "paid").trim();
-      if (p !== "") { it.paid = true; it.paidAmount = ENG.r2(num(p)); } else if (it.paid) it.paidAmount = it.amount;
+      if (p !== "") { if (!it.paid) it.paidAt = hoyISO(); it.paid = true; it.paidAmount = ENG.r2(num(p)); } else if (it.paid) it.paidAmount = it.amount;
       if (it.paid) ENG.effect(S, it, 1);
       changed(); render();
     },

@@ -73,11 +73,22 @@ function diferencias(a, b) {
   return out;
 }
 
+// Lo que el ajuste marca como pagado lleva fecha (la app la usa para saber qué se pagó después de un corte).
+// Si el pago fue otro día, el ajuste pone su propio paidAt; si no, queda la de hoy.
+function fecharPagos(a, b) {
+  const h = new Date(), hoy = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, "0")}-${String(h.getDate()).padStart(2, "0")}`;
+  for (const [k, m] of Object.entries(b.months)) {
+    const ya = new Set(((a.months[k] || {}).items || []).filter(i => i.paid).map(i => i.id));
+    for (const i of m.items) if (i.paid && !i.paidAt && !ya.has(i.id)) i.paidAt = hoy;
+  }
+}
+
 (async () => {
   const r = await post({ accion: "leer" });
   if (!r.ok) throw new Error(r.error);
   const antes = r.plan, despues = copia(antes);
   const res = require(path.resolve(archivo))(despues, ENG, { porClasificar: r.porClasificar || [] });
+  fecharPagos(antes, despues);
   const texto = typeof res === "string" ? res : res && res.texto;
   const clasificados = (res && res.clasificados) || [];
   if (!texto || typeof texto !== "string") throw new Error("El ajuste debe devolver el texto para el historial");
