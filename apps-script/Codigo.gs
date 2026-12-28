@@ -15,6 +15,8 @@
  *   { accion: "activarCorreo", clave }   revisa Gmail cada 15 minutos
  *   { accion: "recordatorios", clave }   actualiza la lista de Google Tasks "Mi plan · pagos"
  *   { accion: "estadosAnteriores", clave, dias }   guarda los estados de cuenta viejos y sus PDF
+ *   { accion: "buscarCorreo", clave, q, n?, pagina?, pdf? }   busca solo en correos de los bancos
+ *       (con pdf: true devuelve los PDF adjuntos en base64, máximo 3 correos)
  *   { accion: "cambiarClaveIngreso", clave, nueva }   (solo con CLAVE_APP)
  *   { accion: "instalar", token, claveApp, claveIngreso }
  *       solo funciona si Rudy puso a mano TOKEN_INSTALACION en Propiedades del
@@ -77,6 +79,7 @@ function doPost(e) {
     if (p.accion === 'ingresar') return json_(conCandado_(function () { return ingresar_(p); }));
     if (p.accion === 'revisarCorreo') return json_(revisarCorreo());
     if (p.accion === 'correosSinReconocer') return json_(correosSinReconocer(Number(p.dias) || 3, p.todos === true));
+    if (p.accion === 'buscarCorreo') return json_(buscarCorreo(p.q, p.n, p.pagina, p.pdf === true));
     if (p.accion === 'activarCorreo') return json_(activarCorreo());
     if (p.accion === 'recordatorios' || p.accion === 'calendario') return json_(sincronizarTareas()); // 'calendario': app vieja en caché
     if (p.accion === 'respaldo') return json_(respaldoDiario());
@@ -318,6 +321,32 @@ function revisarCorreo() {
 // Solo lectura: correos de los bancos de los últimos días que no se reconocieron
 // como compra ni como estado de cuenta. Sirve para agregar formatos nuevos.
 // Con todos = true también lista los reconocidos (para revisar la verificación del remitente).
+// Consulta de Gmail limitada a los correos de los bancos: la búsqueda del usuario va
+// entre paréntesis y sin operadores que cambien de remitente o de carpeta.
+function consultaBancos_(q) {
+  var limpio = String(q || '').replace(/[(){}]/g, ' ').replace(/(^|\s)-?(from|to|cc|bcc|deliveredto|list|in|label|is|has|category):\S*/gi, ' ')
+    .replace(/\s+/g, ' ').trim().slice(0, 200);
+  return 'from:(' + BANCOS.join(' OR ') + ')' + (limpio ? ' (' + limpio + ')' : '');
+}
+
+// Busca correos de los bancos (solo remitentes verificados). Con pdf: true también
+// devuelve los PDF adjuntos en base64 (máximo 3 correos), para leer estados de cuenta.
+function buscarCorreo(q, n, pagina, pdf) {
+  var max = pdf ? Math.min(Math.max(Number(n) || 1, 1), 3) : Math.min(Math.max(Number(n) || 20, 1), 50);
+  var r = Gmail.Users.Messages.list('me', { q: consultaBancos_(q), maxResults: max, pageToken: pagina || undefined });
+  var out = [];
+  (r.messages || []).forEach(function (ref) {
+    var c = correo_(ref.id);
+    if (!c.verificado) return;
+    var x = { fecha: c.fecha.toISOString(), dominio: c.dominio, texto: limpiarTexto(c.texto, 2000), adjuntos: c.adjuntos.map(function (a) { return a.nombre; }) };
+    if (pdf) x.pdfs = c.adjuntos.filter(function (a) { return /pdf/i.test(a.tipo) || /\.pdf$/i.test(a.nombre); }).map(function (a) {
+      return { nombre: a.nombre, base64: Utilities.base64Encode(bytes64_(Gmail.Users.Messages.Attachments.get('me', c.id, a.id).data)) };
+    });
+    out.push(x);
+  });
+  return { ok: true, correos: out, siguiente: r.nextPageToken || '' };
+}
+
 function correosSinReconocer(dias, todos) {
   var props = PropertiesService.getScriptProperties();
   var q = String(props.getProperty('BUSQUEDA_CORREO') || BUSQUEDA_CORREO).replace(/\s*newer_than:\S+/, '') + ' newer_than:' + Math.min(Math.max(dias || 3, 1), 30) + 'd';

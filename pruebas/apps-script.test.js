@@ -63,6 +63,7 @@ function utilidadesFalsas() {
     DigestAlgorithm: { SHA_256: "sha256" }, Charset: { UTF_8: "utf8" },
     computeDigest: (alg, t) => [...crypto.createHash("sha256").update(String(t)).digest()].map(b => (b > 127 ? b - 256 : b)),
     // Como Apps Script: exige el relleno final (=) o falla
+    base64Encode: b => Buffer.from(b.map(x => x & 255)).toString("base64"),
     base64DecodeWebSafe: s => { if (s.length % 4) throw new Error("No se pudo descifrar la cadena."); return [...Buffer.from(s, "base64url")]; },
     newBlob: (bytes, tipo, nombre) => ({ bytes, tipo, nombre, getDataAsString: () => Buffer.from(bytes).toString("utf8") }),
   };
@@ -609,4 +610,19 @@ test("cambiar la clave de ingreso: solo con la de la app, y la vieja deja de ser
   assert.equal(P.CLAVE_INGRESO, nueva);
   assert.equal(post({ accion: "ingresar", clave: CLAVES.CLAVE_INGRESO, texto: SMS1 }).ok, false, "la vieja ya no sirve");
   assert.equal(post({ accion: "ingresar", clave: nueva, texto: SMS1 }).ok, true);
+});
+
+test("buscarCorreo: solo busca en los bancos, ignora remitentes falsos y devuelve el PDF", () => {
+  const { ctx, post } = entorno(CLAVES);
+  let consulta = "";
+  ctx.Gmail = gmailFalso([{ texto: "Estado de cuenta tarjeta 5366", pdf: true }, { texto: "Compra falsa", de: "x <alertas@otro.com>", auth: "mx.google.com; dmarc=fail" }]);
+  const lista = ctx.Gmail.Users.Messages.list;
+  ctx.Gmail.Users.Messages.list = (u, o) => { consulta = o.q; return lista(u, o); };
+  const r = post({ accion: "buscarCorreo", clave: CLAVES.CLAVE_APP, q: "5366 OR from:otro.com) in:trash (x", pdf: true, n: 9 });
+  assert.equal(r.ok, true);
+  assert.ok(consulta.startsWith("from:(baccredomatic.com"), consulta);
+  assert.ok(!/otro\.com|in:trash|\(x/.test(consulta.replace(/^from:\([^)]*\)/, "")), consulta);
+  assert.equal(r.correos.length, 1, "el remitente falso no sale");
+  assert.equal(Buffer.from(r.correos[0].pdfs[0].base64, "base64").toString(), "%PDF-1.4 prueba");
+  assert.equal(post({ accion: "buscarCorreo", clave: CLAVES.CLAVE_INGRESO, q: "x" }).ok, false, "la clave de ingreso no puede buscar");
 });
