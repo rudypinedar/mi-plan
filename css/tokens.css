@@ -1,0 +1,116 @@
+/* Mi plan — colores, letras y medidas. Es el único lugar donde se escriben colores.
+   Estilo "Libreta con resaltador": papel claro, tinta oscura y dos acentos con un papel cada uno:
+   · Verde bosque (--c-brand) = LO QUE SE TOCA: botones, pestañas, enlaces, interruptores.
+   · Lima (--c-money) = TU DINERO: datos resaltados, barras, gráficas y celebraciones.
+   De noche se invierten: lo que se toca pasa a lima y el dato resaltado a verde bosque, para que el botón siempre salte a la vista.
+   REGLA: --c-money solo va como RELLENO con --c-on-money encima. Nunca como texto ni ícono fino sobre
+   fondo claro. Para texto y enlaces de marca se usa --c-brand-ink; para barras y líneas, --c-bar.
+   Uso: <html data-theme="light|dark"> o sin atributo (sigue al sistema). */
+
+/* Geist variable (licencia OFL), solo letras latinas: cubre español, $ y signos. */
+@font-face{font-family:"Geist";src:url("../fonts/geist-latin.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+
+:root,[data-theme="light"]{
+  color-scheme:light;
+  /* Superficies */
+  --c-bg:#F5F4F0;            /* papel: fondo de la app */
+  --c-surface:#FFFFFF;       /* hoja: tarjetas y listas */
+  --c-sunken:#EAE6DC;        /* hundido: campos, pistas, chips neutros */
+  --c-line:#DCD7CB;          /* separador decorativo */
+  --c-line-strong:#8E8A80;   /* borde de controles (3:1) */
+  --c-track:#E3DED2;         /* pista de barras de avance */
+  /* Tinta */
+  --c-ink:#161A26;           /* texto principal y cifras */
+  --c-ink-2:#525868;         /* texto secundario */
+  --c-ink-3:#656B7B;         /* apoyo, íconos inactivos */
+  /* Lo que se toca: verde bosque, con lima encima */
+  --c-brand:#123A2C;         /* relleno: botón +, botón principal, pestaña elegida, día elegido, interruptor */
+  --c-on-brand:#D9F5A6;      /* texto e íconos sobre el verde bosque */
+  --c-brand-ink:#17503C;     /* texto, enlaces e íconos de marca sobre papel */
+  --c-brand-edge:transparent;/* contorno del relleno: el verde bosque ya se distingue solo */
+  --c-brand-soft:#DDEBDF;    /* fondo suave verde */
+  /* Tu dinero: verde lima suave */
+  --c-money:#CDEF8F;         /* relleno: dato resaltado, punto de la gráfica, celebración */
+  --c-on-money:#123A2C;      /* tinta sobre el lima */
+  --c-money-edge:#123A2C;    /* contorno de los puntos de la gráfica */
+  --c-money-soft:#EFF7DF;    /* fondo suave lima: área de la gráfica, mes actual, "con tu plan" */
+  --c-bar:#4E8820;           /* barras de avance y línea de la gráfica */
+  /* Estado: -ink para texto, -fill para barras e íconos, -soft para fondos.
+     "ok" tira a esmeralda/verde azulado para no confundirse con el verde de las barras. */
+  --c-ok:#0A6B5A;      --c-ok-fill:#0E8872;      --c-ok-soft:#D8F0EA; --c-on-ok:#FFFFFF;      /* pagado, recibido, cuadra */
+  --c-warn:#7D5200;    --c-warn-fill:#A66D00;    --c-warn-soft:#F7EBCD;    /* vence pronto, casi al límite */
+  --c-danger:#B02E24;  --c-danger-fill:#C8372C;  --c-danger-soft:#F9E3DF;  /* vencido, te pasaste */
+  /* Elevación: plano por defecto; sombra solo para lo que flota */
+  --e-0:none;
+  --e-1:0 1px 2px rgba(22,26,38,.06);
+  --e-2:0 8px 24px rgba(22,26,38,.12);
+  --c-scrim:rgba(22,26,38,.45);
+  --c-glow:rgba(150,205,110,.20);   /* resplandor detrás del dato principal; probado con todos los colores de texto */
+  --c-nav:#FFFFFF;   /* barra de secciones, con su curva */
+  --e-nav:drop-shadow(0 0 .6px rgba(22,26,38,.35)) drop-shadow(0 6px 16px rgba(22,26,38,.13));
+  --e-boton:0 6px 14px rgba(18,58,44,.30);
+  --c-inter:#123A2C; --c-perilla:#FFFFFF; --e-perilla:0 2px 5px rgba(22,26,38,.28);   /* interruptores: --c-inter es el fondo encendido */
+}
+
+[data-theme="dark"]{
+  color-scheme:dark;
+  --c-bg:#0B120F; --c-surface:#141D19; --c-sunken:#1C2722; --c-line:#283630; --c-line-strong:#6A7D74; --c-track:#24312B;
+  --c-ink:#ECEEF4; --c-ink-2:#A8B5AE; --c-ink-3:#82918A;
+  --c-brand:#CDEF8F; --c-on-brand:#10241B; --c-brand-ink:#CDEF8F; --c-brand-edge:transparent; --c-brand-soft:#24392C;
+  --c-money:#2B4A35; --c-on-money:#DDF7B0; --c-money-edge:#ECEEF4; --c-money-soft:#1E3324; --c-bar:#A3D65C;
+  --c-ok:#5FD6BC;     --c-ok-fill:#3DBFA3;     --c-ok-soft:#0F342E; --c-on-ok:#0B120F;
+  --c-warn:#EDBE5F;   --c-warn-fill:#E0A93A;   --c-warn-soft:#3A2E12;
+  --c-danger:#FF9486; --c-danger-fill:#F0705F; --c-danger-soft:#43201C;
+  --e-1:none; --e-2:0 8px 24px rgba(0,0,0,.5); --c-scrim:rgba(0,0,0,.6); --c-glow:rgba(150,205,110,.12); --c-nav:#1C2722; --c-inter:#5B9638; --e-nav:drop-shadow(0 0 .6px rgba(236,238,244,.35)) drop-shadow(0 8px 18px rgba(0,0,0,.5)); --e-boton:0 6px 16px rgba(205,239,143,.18);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --c-bg:#0B120F; --c-surface:#141D19; --c-sunken:#1C2722; --c-line:#283630; --c-line-strong:#6A7D74; --c-track:#24312B;
+    --c-ink:#ECEEF4; --c-ink-2:#A8B5AE; --c-ink-3:#82918A;
+    --c-brand:#CDEF8F; --c-on-brand:#10241B; --c-brand-ink:#CDEF8F; --c-brand-edge:transparent; --c-brand-soft:#24392C;
+    --c-money:#2B4A35; --c-on-money:#DDF7B0; --c-money-edge:#ECEEF4; --c-money-soft:#1E3324; --c-bar:#A3D65C;
+    --c-ok:#5FD6BC;     --c-ok-fill:#3DBFA3;     --c-ok-soft:#0F342E; --c-on-ok:#0B120F;
+    --c-warn:#EDBE5F;   --c-warn-fill:#E0A93A;   --c-warn-soft:#3A2E12;
+    --c-danger:#FF9486; --c-danger-fill:#F0705F; --c-danger-soft:#43201C;
+    --e-1:none; --e-2:0 8px 24px rgba(0,0,0,.5); --c-scrim:rgba(0,0,0,.6); --c-glow:rgba(150,205,110,.12); --c-nav:#1C2722; --c-inter:#5B9638; --e-nav:drop-shadow(0 0 .6px rgba(236,238,244,.35)) drop-shadow(0 8px 18px rgba(0,0,0,.5)); --e-boton:0 6px 16px rgba(205,239,143,.18);
+  }
+}
+
+:root{
+  /* Tipografía: una sola familia (Geist, licencia OFL, un archivo variable alojado en /fonts) */
+  --f-sans:"Geist",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --t-display:600 44px/1.05 var(--f-sans);   /* el dato principal de la pantalla */
+  --t-title:600 22px/1.2 var(--f-sans);      /* título de pantalla */
+  --t-amount:600 17px/1.3 var(--f-sans);     /* montos en filas */
+  --t-head:600 17px/1.3 var(--f-sans);       /* título de sección */
+  --t-body:400 16px/1.45 var(--f-sans);      /* texto y nombres de fila */
+  --t-body-strong:500 16px/1.45 var(--f-sans);
+  --t-small:400 14px/1.4 var(--f-sans);      /* apoyo */
+  --t-label:500 13px/1.3 var(--f-sans);      /* etiquetas, chips, pestañas (mínimo de la app) */
+  --ls-display:-.02em; --ls-label:.01em;
+  --num:"tnum" 1,"lnum" 1;                   /* cifras tabulares: font-feature-settings:var(--num) */
+
+  /* Espaciado (base 4) */
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:20px; --s-6:24px; --s-8:32px; --s-10:40px; --s-12:48px;
+  --gutter:20px;       /* margen lateral en teléfono */
+  --tap:44px;          /* objetivo táctil mínimo */
+  --aire:16px;         /* margen de seguridad: nada que se toque o se lea va más cerca del borde de su caja */
+  --btn-h:50px; --btn-x:22px;       /* botón: alto y margen a los lados */
+  --btn-h2:44px; --btn-x2:18px;     /* botón chico */
+  --alto-teclado:0px;   /* lo cambia efectos.js cuando sale el teclado del iPhone */
+  --tabbar-h:104px;     /* reservar al final del contenido: padding-bottom:calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--s-6)) */
+
+  /* Radios */
+  --r-0:8px;           /* dato resaltado, pastillas chicas */
+  --r-1:12px;          /* campos y cajas dentro de una tarjeta */
+  --r-2:20px;          /* tarjetas y listas. Regla: curva de adentro = curva de afuera menos el margen */
+  --r-3:32px;          /* ventanas que suben desde abajo */
+  --r-full:999px;
+
+  /* Movimiento */
+  --m-fast:120ms; --m-base:200ms; --m-slow:320ms;
+  --m-ease:cubic-bezier(.2,0,0,1);
+  --m-ease-out:cubic-bezier(0,0,0,1);
+}
+@media (prefers-reduced-motion:reduce){:root{--m-fast:0ms;--m-base:0ms;--m-slow:0ms}}
