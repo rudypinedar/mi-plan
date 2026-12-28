@@ -133,7 +133,7 @@ function entorno(props = {}) {
 }
 
 const CLAVES = { CLAVE_APP: "clave-de-prueba-app", CLAVE_INGRESO: "clave-de-prueba-ingreso" };
-const SMS1 = "Alerta de compra B.CUSCATLAN con su Tarjeta de Credito Titular 0001 por USD88.32 en TIENDA DE PRUEBA el 2030-11-08 15:17. Mas inf. 22223333";
+const SMS1 = "Alerta de compra B.CUSCATLAN con su Tarjeta de Credito Titular 0001 por USD75.35 en TIENDA DE PRUEBA el 2030-11-08 15:17. Mas inf. 22223333";
 const SMS2 = "Alertas PRF VISA 0002: has realizado una compra por USD 1,109.99 en el comercio: SUPER DE PRUEBA 2030/11/08 16:32:03 Inf. https://bit.ly/abc";
 
 // ---- Pruebas ----
@@ -234,7 +234,7 @@ test("ingresar interpreta las alertas, no duplica y limpia la bitácora", () => 
   assert.equal(c.duplicado, true); assert.equal(d.interpretado, false);
   const pc = post({ accion: "leer", clave: CLAVES.CLAVE_APP }).porClasificar;
   assert.equal(pc.length, 3);
-  assert.deepEqual([pc[0].tarjeta, pc[0].monto, pc[0].comercio, pc[0].fecha], ["0001", "88.32", "TIENDA DE PRUEBA", "2030-11-08 15:17"]);
+  assert.deepEqual([pc[0].tarjeta, pc[0].monto, pc[0].comercio, pc[0].fecha], ["0001", "75.35", "TIENDA DE PRUEBA", "2030-11-08 15:17"]);
   assert.deepEqual([pc[1].tarjeta, pc[1].monto, pc[1].comercio, pc[1].fecha], ["0002", "1109.99", "SUPER DE PRUEBA", "2030-11-08 16:32"]);
   assert.equal(pc[2].nota, "sin interpretar");
   const bit = hojas.bitacora.g.map(f => f.join(" ")).join("\n");
@@ -257,6 +257,24 @@ test("al guardar se pueden marcar los movimientos ya clasificados", () => {
   const { id } = post({ accion: "ingresar", clave: CLAVES.CLAVE_APP, texto: SMS1 });
   post({ accion: "guardar", clave: CLAVES.CLAVE_APP, version: 0, plan: s, clasificados: [{ id, estado: "asignado", asignado_a: "sobre:super" }] });
   assert.equal(post({ accion: "leer", clave: CLAVES.CLAVE_APP }).porClasificar.length, 0);
+});
+
+test("deshacer devuelve el cargo a la bandeja del Sheet", () => {
+  const s = iniciar(require("./plan-ejemplo.js")()), { post } = entorno(CLAVES);
+  const { id } = post({ accion: "ingresar", clave: CLAVES.CLAVE_APP, texto: SMS1 });
+  const g = post({ accion: "guardar", clave: CLAVES.CLAVE_APP, version: 0, plan: s, clasificados: [{ id, estado: "asignado", asignado_a: "sobre:super" }] });
+  post({ accion: "guardar", clave: CLAVES.CLAVE_APP, version: g.version, plan: s, clasificados: [{ id, estado: "pendiente", asignado_a: "" }] });
+  const pc = post({ accion: "leer", clave: CLAVES.CLAVE_APP }).porClasificar;
+  assert.equal(pc.length, 1); assert.equal(pc[0].id, id); assert.equal(pc[0].asignado_a, "");
+});
+
+test("mismo monto, día y hora en otro comercio es otra compra", () => {
+  const { post } = entorno(CLAVES), otro = SMS1.replace("TIENDA DE PRUEBA", "FARMACIA DE PRUEBA");
+  assert.notEqual(otro, SMS1);
+  assert.equal(post({ accion: "ingresar", clave: CLAVES.CLAVE_INGRESO, texto: SMS1 }).interpretado, true);
+  assert.equal(post({ accion: "ingresar", clave: CLAVES.CLAVE_INGRESO, texto: otro }).interpretado, true);
+  assert.equal(post({ accion: "ingresar", clave: CLAVES.CLAVE_INGRESO, texto: otro }).duplicado, true);
+  assert.equal(post({ accion: "leer", clave: CLAVES.CLAVE_APP }).porClasificar.length, 2);
 });
 
 test("instalar exige el token puesto a mano y solo funciona una vez", () => {
@@ -315,17 +333,17 @@ test("guardar escribe antes de borrar: menos filas o columnas no dejan restos", 
 });
 
 // ---- Correo (Gmail simulado). Textos inventados con el mismo formato que los reales ----
-const CORREO_PRF = "Logo BAC Credomatic Estimado/a: CLIENTE DE PRUEBA Se acaba de realizar una compra con tu tarjeta VISA terminada en 0003 Detalles del movimiento: Comercio Monto TIENDA EN LINEA 00123 1,240.19 Fecha y hora 2030/11/15-17:55:36 Tipo de la compra Estado Internet Aprobada Si no reconoces la transacción...";
-const CORREO_PRF_RECHAZADA = CORREO_PRF.replace("Aprobada", "Rechazada").replace("1,240.19", "50.00");
+const CORREO_PRF = "Logo BAC Credomatic Estimado/a: CLIENTE DE PRUEBA Se acaba de realizar una compra con tu tarjeta VISA terminada en 0003 Detalles del movimiento: Comercio Monto TIENDA EN LINEA 00123 1,350.25 Fecha y hora 2030/11/15-17:55:36 Tipo de la compra Estado Internet Aprobada Si no reconoces la transacción...";
+const CORREO_PRF_RECHAZADA = CORREO_PRF.replace("Aprobada", "Rechazada").replace("1,350.25", "50.00");
 const CORREO_ALERTAS = "Sistema de Alertas BAC Credomatic Visa 0003 : Detalle de Criterios Le informa que se ha realizado la siguiente transacción con su tarjeta Visa 0003 Detalle de Transacciones Fecha Moneda Monto Comercio Estado 17/11/30 00:00 Dólar 0.50 PARQUEO DE PRUEBA Aprobado Para consultas...";
-const CORREO_ALERTAS_MISMA = "Sistema de Alertas BAC Credomatic con su tarjeta Visa 0003 Detalle de Transacciones Fecha Moneda Monto Comercio Estado 15/11/30 00:00 Dólar 1,240.19 TIENDA EN LINEA 00123 Aprobado";
+const CORREO_ALERTAS_MISMA = "Sistema de Alertas BAC Credomatic con su tarjeta Visa 0003 Detalle de Transacciones Fecha Moneda Monto Comercio Estado 15/11/30 00:00 Dólar 1,350.25 TIENDA EN LINEA 00123 Aprobado";
 const CORREO_ESTADO = "Estimado(a) Cliente: Adjunto encontrarás el estado de cuenta mensual de tu Tarjeta de Crédito. Tarjeta Nº 400000******0004 Fecha de corte: 08/11/2030 Última fecha de pago: 03/12/2030 Pago mínimo: $96.69 Pago de contado: $225.48";
 const CORREO_TRANSFER = "TRANSACCIÓN EXITOSA Le informamos que ha recibido un abono a su CUENTA DE AHORRO X0000 Monto: USD51.75";
 
 test("interpretar: formatos de correo de BAC y estados de cuenta", () => {
   const { ctx } = entorno(CLAVES);
   const a = ctx.interpretar(CORREO_PRF);
-  assert.deepEqual([a.tarjeta, a.monto, a.comercio, a.fecha, a.formato], ["0003", 1240.19, "TIENDA EN LINEA 00123", "2030-11-15 17:55", "bac-prf"]);
+  assert.deepEqual([a.tarjeta, a.monto, a.comercio, a.fecha, a.formato], ["0003", 1350.25, "TIENDA EN LINEA 00123", "2030-11-15 17:55", "bac-prf"]);
   const b = ctx.interpretar(CORREO_ALERTAS);
   assert.deepEqual([b.tarjeta, b.monto, b.comercio, b.fecha, b.formato], ["0003", 0.5, "PARQUEO DE PRUEBA", "2030-11-17 00:00", "bac-alertas"]);
   assert.equal(ctx.interpretar(CORREO_PRF_RECHAZADA).ignorar, true);

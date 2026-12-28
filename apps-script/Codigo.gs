@@ -18,6 +18,8 @@
  *   { accion: "buscarCorreo", clave, q, n?, pagina?, pdf? }   busca solo en correos de los bancos
  *       (con pdf: true devuelve los PDF adjuntos en base64, máximo 3 correos)
  *   { accion: "cambiarClaveIngreso", clave, nueva }   (solo con CLAVE_APP)
+ *   { accion: "avisosEstado" | "avisosSuscribir" | "avisosQuitar" | "avisosPreferencias" | "avisosPrueba", clave, … }
+ *       notificaciones al teléfono: ver Notificaciones.gs
  *   { accion: "instalar", token, claveApp, claveIngreso }
  *       solo funciona si Rudy puso a mano TOKEN_INSTALACION en Propiedades del
  *       script y todavía no hay claves; el token se borra al usarlo.
@@ -85,6 +87,7 @@ function doPost(e) {
     if (p.accion === 'respaldo') return json_(respaldoDiario());
     if (p.accion === 'cambiarClaveIngreso') return json_(cambiarClaveIngreso_(p));
     if (p.accion === 'estadosAnteriores') return json_(estadosAnteriores(Number(p.dias) || 90));
+    if (/^avisos[A-Z]/.test(p.accion)) return json_(conCandado_(function () { return avisosAccion_(p); }));
     if (p.accion === 'bitacora') return json_({ ok: true, filas: leerTabla_('bitacora').slice(-Math.min(Number(p.n) || 20, 100)) });
     return json_({ ok: false, error: 'Acción desconocida' });
   } catch (err) {
@@ -168,7 +171,8 @@ function leer_() {
 
 // ---------------------------------------------------------------- guardar
 
-var ESTADOS_CLASIFICADO = { asignado: true, descartado: true };
+// "pendiente" es para deshacer: el cargo vuelve a la bandeja
+var ESTADOS_CLASIFICADO = { asignado: true, descartado: true, pendiente: true };
 
 // Revisa que el plan tenga la forma esperada antes de tocar el Sheet
 function planValido_(plan) {
@@ -228,6 +232,8 @@ function ingresar_(p) {
   return agregarMovimiento_(texto, String(p.origen || 'sms').slice(0, 20));
 }
 
+function soloLetras_(t) { return String(t).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+
 // Interpreta un aviso (SMS o correo) y lo deja en por_clasificar sin duplicar.
 // Una misma compra puede llegar por dos avisos distintos (por ejemplo, los dos
 // correos de BAC): si coincide tarjeta, monto y día pero el formato es otro, es
@@ -239,7 +245,8 @@ function agregarMovimiento_(texto, origen) {
   var huella = m.ok ? [m.tarjeta, m.monto, m.fecha, m.formato].join('|') : 'txt|' + resumen_(texto.replace(/\s+/g, ' ').trim());
   var dia = m.ok ? String(m.fecha).slice(0, 10) : '';
   var dup = leerTabla_('por_clasificar').some(function (f) {
-    if (f.huella === huella) return true;
+    // Los correos de BAC no traen la hora: dos comercios distintos el mismo día son dos compras, aunque el monto sea igual
+    if (f.huella === huella) return !m.ok || !m.comercio || !f.comercio || soloLetras_(f.comercio) === soloLetras_(m.comercio);
     if (!m.ok) return false;
     var h = String(f.huella).split('|');
     return h.length === 4 && h[0] === m.tarjeta && Number(h[1]) === m.monto && h[2].slice(0, 10) === dia && h[3] !== m.formato;
@@ -314,6 +321,8 @@ function revisarCorreo() {
     if (props.getProperty('TAREAS_PENDIENTE') === '1' || props.getProperty('TAREAS_DIA') !== hoy) {
       try { r.recordatorios = sincronizarTareas(); } catch (err) { anotar_('recordatorios', 'error', String(err && err.message || err)); }
     }
+    // Notificaciones al teléfono (Notificaciones.gs): van al final y su error nunca detiene lo anterior
+    try { r.avisos = avisosDelActivador_(); } catch (err) { anotar_('avisos', 'error', String(err && err.message || err)); }
     return r;
   } finally { lock.releaseLock(); }
 }
@@ -605,7 +614,8 @@ function eventosDelPlan(plan, estados, hoy, dias) {
     var fs = Object.keys(g.fuentes);
     var recordar = sumarDias_(g.fecha, -1); if (recordar < hoy) recordar = hoy;
     out.push({ fecha: g.fecha, recordar: recordar, titulo: 'Pagar ' + quien + ' · ' + usd(total) + (fs.length === 1 ? ' · pago del ' + fs[0] : '') + ' · vence ' + (recordar === g.fecha ? 'hoy' : 'mañana'),
-      detalle: g.items.map(function (i) { return '• ' + i.name + ': ' + usd(i.amount); }).join('\n') + '\n\nMárcalo como pagado en Mi plan.' });
+      detalle: g.items.map(function (i) { return '• ' + i.name + ': ' + usd(i.amount); }).join('\n') + '\n\nMárcalo como pagado en Mi plan.',
+      pago: { con: g.pw, quien: quien, items: g.items } }); // lo usan las notificaciones (avisosPagos_)
   });
   // Cortes de tarjeta: día de corte del plan (d.cut) o el del último estado de cuenta
   (plan.debts || []).forEach(function (d) {
@@ -688,7 +698,7 @@ function interpretar(texto) {
   var listo = function (o) { o.ok = true; o.comercio = String(o.comercio).replace(/\s+/g, ' ').trim(); return o; };
   var rechazada = function (estado) { return /rechaz|denegad|declin/i.test(estado || ''); };
 
-  // SMS Cuscatlán: "... Tarjeta de Credito Titular 1234 por USD88.32 en COMERCIO el 2026-11-08 15:17. ..."
+  // SMS Cuscatlán: "... Tarjeta de Credito Titular 1234 por USD75.35 en COMERCIO el 2026-11-08 15:17. ..."
   // (por correo dice "... tarjeta titular de Banco CUSCATLAN XXXXXXXXXX1234 por USD 39.95 en COMERCIO el día 2026-09-21 13:03.")
   x = t.match(/Tarjeta.*?(\d{4}) por USD\s?([\d,]+\.\d{2}) en (.+?) el (?:d[ií]a )?(\d{4}-\d{2}-\d{2})[ T](\d{1,2}:\d{2})/i);
   if (x) return listo({ tarjeta: x[1], monto: num_(x[2]), comercio: x[3], fecha: x[4] + ' ' + hora_(x[5]), formato: 'cusca-sms' });
