@@ -8,9 +8,18 @@ La app es la misma para iPhone y Android: una página web que se instala como ap
 2. Toca **Compartir** (el cuadro con la flecha hacia arriba) → **Agregar a pantalla de inicio** → **Agregar**.
 3. Abre la app **desde el ícono** y pega el **código de conexión** de Bitwarden (nota "Mi plan · claves", empieza con `miplan1:`).
 
+### Si ya la tenías instalada (cambio del 28 de diciembre de 2026)
+
+El ícono y la franja de la hora se quedan guardados desde el día en que la instalaste. Para ver los nuevos hay que quitar la app y volver a ponerla, una sola vez:
+
+1. Abre la app **con internet** y revisa que no diga "Sin conexión" ni "No se pudo conectar". Así sabes que todo está guardado en tu Sheet.
+2. Ten a mano el **código de conexión** de Bitwarden: al quitarla, el iPhone borra lo que la app guardó en el teléfono. Tu plan sigue en el Sheet.
+3. Deja presionado el ícono → **Eliminar app** → **Eliminar de la pantalla de inicio**.
+4. Repite los 3 pasos de arriba y vuelve a activar el bloqueo (parte 2) y los avisos (parte 4).
+
 ## 2. Bloqueo con Face ID
 
-**Más → Seguridad → Activar bloqueo**:
+**Más** (tu foto o los tres puntos, arriba a la derecha) **→ Seguridad → Activar bloqueo**:
 
 1. Crea un código de 6 números. Es el respaldo si Face ID falla.
 2. Acepta guardar la **llave de acceso** con Face ID.
@@ -54,6 +63,16 @@ Pide que te manden **desde otro teléfono** un SMS con "compra" y el formato del
 
 **Si cambias la clave de ingreso:** edita la automatización y cambia el campo `clave`.
 
-## 4. Recordatorios
+## 4. Notificaciones
+
+Funcionan desde iOS 16.4 y solo con la app abierta **desde su ícono**, no desde Safari.
+
+1. En la app: **Más** (tu foto o los tres puntos, arriba a la derecha) **→ Notificaciones → Activar avisos** → **Permitir**.
+2. Toca **Enviar una de prueba**. Tiene que llegar en unos segundos.
+3. Elige qué avisos quieres, a qué hora y si se ocultan los montos en la pantalla bloqueada.
+
+Al tocar un aviso se abre la pantalla que corresponde. iPhone no permite botones dentro de la notificación.
+
+## 5. Recordatorios
 
 Los pagos y cortes llegan por **Google Tasks**, en la lista "Mi plan · pagos", a las 9 a. m. (los pagos, el día antes; los cortes, ese día). En iPhone hay que tener instalada la app **Google Tasks** con las notificaciones activadas.

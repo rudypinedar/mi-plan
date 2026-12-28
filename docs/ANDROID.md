@@ -7,7 +7,7 @@ La app es la misma para iPhone y Android: una página web que se instala como ap
 1. Abre **Chrome** y entra a https://rudypinedar.github.io/mi-plan/
 2. Pega el **código de conexión** de Bitwarden (nota "Mi plan · claves", empieza con `miplan1:`) y toca **Conectar**.
 3. Instálala de una de estas dos formas:
-   - En la app: **Más → Instalar en tu teléfono → Instalar app**.
+   - En la app: **Más** (tu foto o los tres puntos, arriba a la derecha) **→ Instalar en tu teléfono → Instalar app**.
    - En Chrome: **menú ⋮ → Instalar app** (o "Agregar a la pantalla principal").
 
 Ya instalada:
@@ -61,7 +61,7 @@ Un mensaje a tu propio número **no sirve**: Samsung lo manda como chat (RCS), n
 
 Formatos que ya se reconocen:
 
-- **Cuscatlán:** "Alerta de compra … Tarjeta de Credito Titular 1234 por USD88.32 en COMERCIO el 2026-11-08 15:17".
+- **Cuscatlán:** "Alerta de compra … Tarjeta de Credito Titular 1234 por USD75.35 en COMERCIO el 2026-11-08 15:17".
 - **BAC:** "Alertas PRF VISA 1234: has realizado una compra por USD 109.99 en el comercio: COMERCIO 2026/11/08 16:32:03".
 
 ## 3. Bloqueo con huella

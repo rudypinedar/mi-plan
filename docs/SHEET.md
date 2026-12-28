@@ -43,6 +43,10 @@ Todas se mandan por `POST` con un JSON en el cuerpo y `Content-Type: text/plain`
 | `recordatorios` | `CLAVE_APP` | — | actualiza la lista de Google Tasks "Mi plan · pagos" (`tareas`, `nuevas`, `borradas`); también se hace sola una vez al día y después de guardar |
 | `correosSinReconocer` | `CLAVE_APP` | opcional `dias` (1–30) | solo lectura: correos de banco que no se reconocieron como compra ni estado de cuenta |
 | `ingresar` (variante para SMS) | `CLAVE_INGRESO` | `?accion=ingresar&clave=…&origen=sms` en la dirección y el SMS tal cual en el cuerpo (`text/plain`) | igual que `ingresar` |
+| `avisosEstado` | `CLAVE_APP` | opcional `id` del teléfono | llave pública, preferencias, si falta el permiso y cuántos teléfonos reciben avisos |
+| `avisosSuscribir` / `avisosQuitar` | `CLAVE_APP` | los datos de la suscripción / `id` | agrega o quita un teléfono (máximo 5) |
+| `avisosPreferencias` | `CLAVE_APP` | qué avisos, a qué hora y si se ocultan los montos | las preferencias guardadas |
+| `avisosPrueba` | `CLAVE_APP` | `id` | manda una notificación de prueba |
 
 ## Correo (Gmail)
 
@@ -52,9 +56,17 @@ Todas se mandan por `POST` con un JSON en el cuerpo y `Content-Type: text/plain`
   - Los estados de cuenta (Cuscatlán) van a `estados_cuenta`.
   - Las transferencias, depósitos, códigos y promociones se ignoran.
   - Las compras rechazadas se anotan solo en la bitácora.
-- **Duplicados:** si una misma compra llega por dos correos distintos (misma tarjeta, monto y día), entra una sola vez.
+- **Duplicados:** si una misma compra llega por dos correos distintos (misma tarjeta, monto y día), entra una sola vez. Dos comercios distintos son dos compras, aunque coincida lo demás.
 - **Primera revisión:** solo toma nota de los correos que ya existían, porque esas compras ya se anotaron a mano.
 - **Qué no hace:** el permiso es de solo lectura, así que no puede borrar, marcar ni etiquetar correos. Para no repetir, recuerda los últimos 300 correos que ya revisó.
+
+## Notificaciones (`Notificaciones.gs`)
+
+- **Cuándo salen:** el mismo disparador que revisa Gmail cada 15 minutos ve qué avisos tocan y los manda. Cada uno se anota antes de enviarse: si algo falla a medias, se pierde en vez de repetirse.
+- **Qué avisa:** pagos por vencer (3 días antes, 1 día antes y ese día), días 20 y 30, sobres pasados (una vez por sobre y mes), cumpleaños y resumen del domingo. Se elige en **Más** (tu foto o los tres puntos, arriba a la derecha) **→ Notificaciones**.
+- **Cómo viajan:** cifradas de punta a punta hasta el teléfono (Web Push). Apple o Google las entregan sin poder leerlas; ven el origen de la página, no el correo de Rudy.
+- **Dónde se guarda:** la llave, los teléfonos y las preferencias viven en Propiedades del script, no en el Sheet.
+- **Permiso:** `script.external_request`. Después de `clasp push`, abre el editor, ejecuta `autorizar`, acepta todas las casillas y **solo entonces** corre `update-deployment`. Al revés, la app deja de conectar hasta que se autorice.
 
 ## Seguridad
 
@@ -68,6 +80,7 @@ Todas se mandan por `POST` con un JSON en el cuerpo y `Content-Type: text/plain`
   - Drive solo para **los archivos que el propio script crea** (`drive.file`).
   - Sheets solo para **este** Sheet (`spreadsheets.currentonly`).
   - Google Tasks (`tasks`), para la lista "Mi plan · pagos". Tasks no tiene un permiso más limitado; el script solo usa la lista que él mismo crea. Ya **no** pide permiso del calendario.
+  - Conexión a servicios externos (`script.external_request`), solo para entregar las notificaciones.
 - **Correos:** solo se aceptan si la dirección real (la de dentro de `<…>`, no el nombre visible) es de un banco de la lista fija `BANCOS` (o un subdominio) y el **primer** `Authentication-Results` que escribe Gmail (`mx.google.com;`) dice `dmarc=pass` con `header.from` igual a ese dominio. Los demás se anotan en `bitacora` y se descartan.
   - Los correos de banco con monto que no se reconocen se anotan en `bitacora` como "sin reconocer" (sin publicidad), para poder agregar formatos nuevos. La acción `correosSinReconocer` los lista en solo lectura.
 - **Datos del cliente:**

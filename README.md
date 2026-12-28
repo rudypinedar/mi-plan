@@ -3,15 +3,22 @@
 App personal de presupuesto y deudas, instalable en el teléfono. Los datos viven en un Google Sheet privado; este repositorio solo tiene el código.
 
 - **App:**
-  - `index.html` y `css/app.css`: la interfaz.
-  - `js/app.js`: pantallas y acciones.
+  - `index.html`, `css/tokens.css` (colores, letra y medidas) y `css/app.css` (estilos): la interfaz.
+  - `js/app.js`: arranque, acciones y ventanas.
+  - `js/pantallas.js`: Mes, Avisos, Dinero del mes, Me deben y Clasificar.
+  - `js/secciones.js`: Plan, Deudas, Fondos y Más.
+  - `js/detalles.js`: páginas de consulta (cada deuda, fondo y sobre; Movimientos, En qué se va, Estados de cuenta y Mes a mes).
+  - `js/efectos.js`: transiciones, montos animados, gráficas que se recorren y modo discreto. No cambia datos.
+  - `js/calculos.js`: límite semanal, repetidos, Me deben y metas (sin pantalla, con pruebas).
+  - `js/notificaciones.js`: avisos en el teléfono.
   - `js/motor.js`: cálculos del plan (mes, cascada de abonos, cierre, proyección).
   - `js/datos.js`: copia en el teléfono y sincronización con el Sheet.
   - `js/candado.js`: bloqueo y cifrado en el teléfono.
   - `js/tema.js`: modo claro u oscuro.
   - `sw.js`: hace que abra sin señal.
-  - `manifest.json` e `icono-v2*.png`: instalación.
-  - `fonts/`: cifras.
+  - `manifest.json` e `icono-v3*.png`: instalación. `badge-96.png` es la marca chica de las notificaciones.
+  - Los colores van solo en `css/tokens.css`; una prueba falla si aparece uno suelto en `app.css`.
+  - `fonts/`: la letra Geist.
   - `js/vendor/`: la librería para exportar a Excel.
 - `apps-script/`: el puente con Google Sheets, Gmail, Drive y Google Tasks (sin claves). Ver `docs/SHEET.md`.
 - `herramientas/ajuste.js`: aplica ajustes al plan con vista previa y control de versión.
