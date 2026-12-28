@@ -131,7 +131,7 @@ function pantallaCandado() {
     el.innerHTML = `<div class="candado-caja"><div class="conectar-ico">${ms("lock", "fill")}</div><h2>Mi plan está bloqueada</h2>
       <p class="muted">${huella ? `Usá ${BIO} para entrar.` : "Escribí tu código para entrar."}</p>
       ${huella ? `<button class="btn primary wide" id="cHuella" type="button">${ms(BIO_ICO)}Desbloquear con ${BIO}</button>` : ""}
-      <form id="cPin" ${huella ? "hidden" : ""}><div class="fld"><label for="f_pin">Código</label><input id="f_pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="off" maxlength="6" required></div><button class="btn ${huella ? "" : "primary"} wide" type="submit">Entrar</button></form>
+      <form id="cPin" ${huella ? "hidden" : ""}><div class="fld"><label for="f_pin">Código</label><input id="f_pin" class="codigo" name="pin" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" spellcheck="false" maxlength="6" required></div><button class="btn ${huella ? "" : "primary"} wide" type="submit">Entrar</button></form>
       ${huella ? '<button class="link" id="cUsarPin" type="button">Usar mi código</button>' : ""}
       <p class="conectar-msg" role="alert" id="cMsg"></p>
       <button class="link tenue" id="cOlvide" type="button">Olvidé mi código</button></div>`;
@@ -142,7 +142,7 @@ function pantallaCandado() {
     const probarHuella = async auto => { msg(""); btn.disabled = true; const r = await Candado.conHuellaAhora(); btn.disabled = false; if (r.ok) abrir(); else if (!auto) msg(r.error); };
     if (btn) {
       btn.onclick = () => probarHuella(false);
-      el.querySelector("#cUsarPin").onclick = () => { el.querySelector("#cPin").hidden = false; el.querySelector("#f_pin").focus(); };
+      el.querySelector("#cUsarPin").onclick = e => { e.currentTarget.remove(); el.querySelector("#cPin").hidden = false; el.querySelector("#f_pin").focus(); };
       probarHuella(true); // se pide sola al abrir (si el navegador lo permite sin tocar)
     } else el.querySelector("#f_pin").focus();
     el.querySelector("#cPin").onsubmit = async e => {
@@ -167,13 +167,14 @@ function seguridadHTML() {
   if (!hayCandado()) return "";
   if (!Candado.activo()) return `<section class="block"><h2>Seguridad</h2><div class="list"><div class="row"><div class="main"><span class="t">${gIco(BIO_ICO)}Bloqueo con ${BIO}</span><span class="m">Pide ${BIO} para abrir la app y cifra tus datos en este teléfono.</span></div></div></div>
     <div class="actions"><button class="btn primary" data-act="candado-activar"><span class="ms" aria-hidden="true">lock</span>Activar bloqueo</button></div></section>`;
-  return `<section class="block"><h2>Seguridad</h2><div class="list"><div class="row"><div class="main"><span class="t">${gIco("verified_user")}Bloqueo activado</span><span class="m">${Candado.conHuella() ? `Se abre con ${BIO}; tu código sirve de respaldo.` : `Se abre con tu código (este navegador no permite cifrar con ${BIO}).`} Tus datos en este teléfono están cifrados. Se bloquea sola tras ${Candado.minutos()} minutos sin usarla.</span></div></div></div>
-    <div class="actions"><button class="btn" data-act="candado-bloquear"><span class="ms" aria-hidden="true">lock</span>Bloquear ahora</button><button class="btn danger" data-act="candado-desactivar"><span class="ms" aria-hidden="true">lock_open</span>Desactivar bloqueo</button></div></section>`;
+  return `<section class="block"><h2>Seguridad</h2><div class="list"><div class="row"><div class="main"><span class="t">${gIco("verified_user")}Bloqueo activado</span><span class="m">${Candado.conHuella() ? `Se abre con ${BIO}; tu código sirve de respaldo.` : `Por ahora se abre solo con tu código.`} Tus datos en este teléfono están cifrados. Se bloquea sola tras ${Candado.minutos()} minutos sin usarla.</span>${errorBio && !Candado.conHuella() ? `<span class="m aviso-bio" role="status">${esc(errorBio)}</span>` : ""}</div></div></div>
+    <div class="actions">${Candado.conHuella() ? "" : `<button class="btn primary" data-act="candado-huella"><span class="ms" aria-hidden="true">${BIO_ICO}</span>Agregar ${BIO}</button>`}<button class="btn" data-act="candado-bloquear"><span class="ms" aria-hidden="true">lock</span>Bloquear ahora</button><button class="btn danger" data-act="candado-desactivar"><span class="ms" aria-hidden="true">lock_open</span>Desactivar bloqueo</button></div></section>`;
 }
 function dlgActivarCandado() {
-  const pinFld = (lbl, n) => fld(lbl, n, "", "password", 'inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" required');
-  openDlg(`<h3>Activar bloqueo</h3><p class="hint">Primero crea un código de 4 a 6 números: sirve si ${BIO} falla. Luego el teléfono te pedirá ${BIO}.</p>
-    ${pinFld("Código nuevo", "pin1")}${pinFld("Repite el código", "pin2")}
+  // Al crearlo, los números se ven: tapados, el iPhone lo toma por contraseña y ofrece crear una "segura" o guardarla
+  const pinFld = (lbl, n) => fld(lbl, n, "", "text", 'inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" spellcheck="false" required');
+  openDlg(`<h3>Activar bloqueo</h3><p class="hint">Primero creá un código de 4 a 6 números: sirve si ${BIO} falla. Luego el teléfono te pedirá ${BIO}.</p>
+    ${pinFld("Código nuevo", "pin1")}${pinFld("Repetí el código", "pin2")}
     <div class="actions"><button class="btn ghost" value="cancel">Cancelar</button><button class="btn primary" value="ok">Continuar</button></div>`, f => {
     const a = g(f, "pin1"), b = g(f, "pin2");
     if (!Candado.pinValido(a)) { toast("El código debe tener de 4 a 6 números"); return false; }
@@ -182,13 +183,25 @@ function dlgActivarCandado() {
   });
 }
 async function activarCandado(pin) {
-  let prf = null;
-  if (await Candado.soportaHuella()) {
-    try { prf = await Candado.registrarHuella(); } catch (_) { toast("No se registró la huella: se activa solo con tu código"); }
-    if (prf && !prf.salida) { prf = null; toast("Este navegador no permite cifrar con la huella: se usará tu código"); }
-  }
-  try { const r = await Candado.activar({ pin, prf }); render(); toast(r.conHuella ? `Listo: la app se abre con ${BIO}` : "Listo: la app se abre con tu código"); }
+  const prf = await pedirBio();
+  try { const r = await Candado.activar({ pin, prf }); render(); toast(r.conHuella ? `Listo: la app se abre con ${BIO}` : `Se activó solo con tu código: falta ${BIO}`); }
   catch (e) { toast(e.message || "No se pudo activar el bloqueo"); }
+}
+// Pide el rostro o la huella. Si no se puede, el motivo queda escrito en Seguridad (un aviso que pasa rápido no se alcanza a leer)
+let errorBio = "";
+async function pedirBio() {
+  errorBio = "";
+  if (!await Candado.soportaHuella()) { errorBio = `El teléfono dice que ${BIO} no está disponible para la app.`; return null; }
+  try {
+    const prf = await Candado.registrarHuella(); if (prf.salida) return prf;
+    errorBio = `El teléfono registró ${BIO}, pero no entregó la llave para cifrar.`;
+  } catch (e) { errorBio = e && e.name === "NotAllowedError" ? `No se agregó ${BIO}: se canceló o el teléfono no lo reconoció. Probá de nuevo.` : `No se pudo agregar ${BIO} (${(e && e.name) || "error"}). Probá de nuevo.`; }
+  return null;
+}
+async function agregarBio() {
+  const prf = await pedirBio();
+  try { if (prf) { await Candado.agregarHuella(prf); toast(`Listo: la app se abre con ${BIO}`); } } catch (e) { errorBio = e.message || `No se pudo agregar ${BIO}.`; }
+  render();
 }
 
 // Si el plan nuevo llegó con una ventana abierta, la pantalla se vuelve a dibujar al cerrarla
@@ -513,7 +526,7 @@ function dlgClasificar(id) {
     });
 }
 
-const VERSION_APP = "2026-12-28 · 26";
+const VERSION_APP = "2026-12-28 · 27";
 
 // ---------- lo que entra y a dónde va ----------
 // Cada entrada de dinero con los pagos que se hacen con ese dinero debajo.
@@ -995,6 +1008,7 @@ function atender(b) {
       changed(k); render(); toast(m.recibidos[o] ? `Listo: ya podés marcar los pagos de ${o}` : "Desmarcado", true); break;
     }
     case "candado-activar": dlgActivarCandado(); break;
+    case "candado-huella": agregarBio(); break;
     case "candado-bloquear": Candado.listo().then(() => location.reload()); break;
     case "candado-desactivar": confirmDlg("Desactivar el bloqueo", `La app ya no pedirá ${BIO} ni código, y tus datos en este teléfono quedarán sin cifrar.`, "Desactivar", async () => { await Candado.desactivar(); render(); toast("Bloqueo desactivado"); }, true); break;
     case "instalar": if (promptInstalar) { promptInstalar.prompt(); promptInstalar.userChoice.finally(() => { promptInstalar = null; render(); }); } break;

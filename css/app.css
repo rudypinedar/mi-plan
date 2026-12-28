@@ -182,6 +182,7 @@ body.sin-plan nav.tabs,body.sin-plan .top{display:none}
 .row .main{display:block;min-width:0;min-height:var(--tap);display:flex;flex-direction:column;justify-content:center;text-align:left}
 .row .t{font:var(--t-body-strong);overflow-wrap:anywhere}
 .row .m{font:var(--t-small);color:var(--c-ink-2);overflow-wrap:anywhere;margin-top:1px}
+.row .m.aviso-bio{margin-top:var(--s-2);color:var(--c-warn)}
 .row .amt{font:var(--t-amount);font-feature-settings:var(--num);text-align:right;white-space:nowrap}
 .row .amt s{display:block;font:var(--t-small);color:var(--c-ink-3)}
 .row.paid .t{color:var(--c-ink-2)}
@@ -371,7 +372,9 @@ tr.zero td{color:var(--c-ok);font-weight:600}
 body.bloqueada .shell{visibility:hidden}
 #candado{position:fixed;inset:0;z-index:100;display:grid;place-items:center;overflow:auto;background:var(--c-bg);padding:calc(env(safe-area-inset-top,0px) + 16px) 0 calc(env(safe-area-inset-bottom,0px) + 16px)}
 .candado-caja{width:100%}
+.codigo{-webkit-text-security:disc}
 .candado-caja #f_pin{font-size:24px;letter-spacing:.4em;text-align:center}
+.candado-caja>.btn,.candado-caja form .btn{margin-top:var(--s-5)}
 .candado-caja .link{display:flex;justify-content:center;margin:var(--s-3) auto 0}
 .candado-caja .link.tenue{color:var(--c-ink-2);font-weight:400}
 

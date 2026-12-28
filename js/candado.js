@@ -98,6 +98,15 @@
     return { conHuella: !!m.prf };
   }
 
+  // Suma el rostro o la huella a un bloqueo que solo tenía código (con la app abierta)
+  async function agregarHuella(prf) {
+    if (!activo()) throw new Error("Primero activá el bloqueo");
+    if (!llave) throw new Error("Primero desbloqueá la app");
+    if (!prf || !prf.salida) throw new Error("El teléfono no entregó la llave para cifrar");
+    const env = await envolver(llave, await kekDePrf(prf.salida));
+    guardarMeta(Object.assign(meta(), { prf: env, credId: prf.credId, prfSal: prf.sal }));
+  }
+
   async function desactivar() {
     if (!activo()) return;
     if (!llave) throw new Error("Primero desbloquea");
@@ -134,8 +143,11 @@
   }
 
   // ---------- WebAuthn (solo navegador) ----------
+  // Un iPhone con Face ID puede contestar "no" a la pregunta vieja: por eso también se le pregunta de la forma nueva
   const soportaHuella = async () => {
-    try { return typeof PublicKeyCredential !== "undefined" && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch (_) { return false; }
+    const pk = typeof PublicKeyCredential === "undefined" ? null : PublicKeyCredential; if (!pk) return false;
+    try { if (await pk.isUserVerifyingPlatformAuthenticatorAvailable()) return true; } catch (_) { /* sigue con la otra */ }
+    try { return (await pk.getClientCapabilities()).userVerifyingPlatformAuthenticator === true; } catch (_) { return false; }
   };
   // Registra la huella o el rostro y obtiene el secreto PRF (null si el navegador no lo da)
   async function registrarHuella() {
@@ -168,7 +180,7 @@
     return conSalidaPrf(salida);
   }
 
-  const api = { SENSIBLES, activo, abierto, conHuella, get, set, quitar, listo, activar, desactivar, borrarTodo, cerrar, conPin, conSalidaPrf, conHuellaAhora, espera,
+  const api = { SENSIBLES, activo, abierto, conHuella, get, set, quitar, listo, activar, agregarHuella, desactivar, borrarTodo, cerrar, conPin, conSalidaPrf, conHuellaAhora, espera,
     soportaHuella, registrarHuella, pinValido, minutos: () => MINUTOS, // igual para todos los teléfonos, aunque se haya activado con otro tiempo
     __almacen: a => { almacen = a; llave = null; memoria = null; cola = Promise.resolve(); } };
   root.Candado = api;

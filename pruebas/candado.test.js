@@ -105,3 +105,38 @@ test("borrar todo deja el teléfono como nuevo", async () => {
   assert.equal(a.d["miplan.datos"], undefined); assert.equal(a.d["miplan.conexion"], undefined);
   assert.equal(a.d["miplan.theme"], JSON.stringify("dark"));
 });
+
+test("Face ID: se agrega a un bloqueo que ya tenía solo código, y el código sigue sirviendo", async () => {
+  const a = preparar(); await Candado.activar({ pin: "4821" });
+  assert.equal(Candado.conHuella(), false);
+  await Candado.agregarHuella(prfFalso());
+  assert.equal(Candado.conHuella(), true);
+  Candado.cerrar();
+  assert.equal((await Candado.conSalidaPrf(new Uint8Array(32).fill(9))).ok, false);
+  assert.equal((await Candado.conSalidaPrf(new Uint8Array(32).fill(7))).ok, true);
+  assert.deepEqual(Candado.get("miplan.datos"), DATOS);
+  Candado.cerrar();
+  assert.equal((await Candado.conPin("4821")).ok, true);
+  assert.ok(nadaEnClaro(a));
+});
+
+test("Face ID: no se puede agregar con la app cerrada, sin bloqueo o sin la llave", async () => {
+  preparar(); await assert.rejects(Candado.agregarHuella(prfFalso()));
+  await Candado.activar({ pin: "4821" });
+  await assert.rejects(Candado.agregarHuella({ credId: "x", sal: "y", salida: null }));
+  Candado.cerrar(); await assert.rejects(Candado.agregarHuella(prfFalso()));
+  assert.equal(Candado.conHuella(), false);
+});
+
+test("Face ID: si la pregunta vieja dice que no, manda la nueva", async () => {
+  const con = (vieja, nueva) => { globalThis.PublicKeyCredential = { isUserVerifyingPlatformAuthenticatorAvailable: vieja, getClientCapabilities: nueva }; return Candado.soportaHuella(); };
+  const si = async () => true, no = async () => false, falla = async () => { throw new Error("no hay"); };
+  try {
+    assert.equal(await con(si, falla), true);
+    assert.equal(await con(no, async () => ({ userVerifyingPlatformAuthenticator: true })), true);
+    assert.equal(await con(falla, async () => ({ userVerifyingPlatformAuthenticator: true })), true);
+    assert.equal(await con(no, async () => ({ userVerifyingPlatformAuthenticator: false })), false);
+    assert.equal(await con(no, undefined), false);
+  } finally { delete globalThis.PublicKeyCredential; }
+  assert.equal(await Candado.soportaHuella(), false);
+});
