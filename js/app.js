@@ -47,6 +47,9 @@ function descargar(nombre, blob) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
 }
+// Si llega un plan más nuevo (otro teléfono o un ajuste) y estabas viendo el mes en curso,
+// pasa al nuevo mes en curso: si no, la app se queda en el mes que ya se cerró.
+function seguirMesActual(nuevo) { if (!S || viewMonth === S.current || !nuevo.months[viewMonth]) viewMonth = nuevo.current; }
 function prepararPlan() {
   if (!S.months[S.current]) S.current = Object.keys(S.months).sort().at(-1);
   if (!viewMonth || !S.months[viewMonth]) viewMonth = S.current;
@@ -79,7 +82,7 @@ function avisarConflicto(remoto, version) {
     <div class="actions"><button class="btn" value="remoto">Usar la del Sheet</button><button class="btn primary" value="este">Quedarme con la de este teléfono</button></div></form>`;
   d.querySelector("form").addEventListener("submit", e => {
     e.preventDefault(); const v = e.submitter && e.submitter.value; d.close();
-    if (v === "remoto") { S = remoto; prepararPlan(); Datos.usarRemoto(remoto, version); render(); toast("Cargaste la versión del Sheet"); }
+    if (v === "remoto") { seguirMesActual(remoto); S = remoto; prepararPlan(); Datos.usarRemoto(remoto, version); render(); toast("Cargaste la versión del Sheet"); }
     else { Datos.quedarmeConEste(); toast("Se guardó la versión de este teléfono"); }
   });
   d.showModal();
@@ -186,7 +189,7 @@ async function boot() {
   if (hayCandado() && Candado.activo() && !Candado.abierto()) await pantallaCandado();
   Datos.iniciar({
     alEstado: setSave,
-    alRemoto: plan => { const habia = !!S; S = plan; prepararPlan(); if (!document.querySelector("#dlg[open]")) render(); if (habia) toast("Actualizado desde tu Sheet"); },
+    alRemoto: plan => { const habia = !!S; seguirMesActual(plan); S = plan; prepararPlan(); if (!document.querySelector("#dlg[open]")) render(); if (habia) toast("Actualizado desde tu Sheet"); },
     alConflicto: avisarConflicto,
     alBandeja: lista => { if (S && view === "mes") render(); },
   });
