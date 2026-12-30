@@ -18,6 +18,8 @@ function animarPantalla(main) {
   }
   contarCifra(main, !!como);
   main.querySelectorAll("[data-graf]").forEach(prepararGrafica);
+  main.querySelectorAll("[data-col]").forEach(prepararColumnas);
+  main.querySelectorAll("[data-torta]").forEach(prepararTorta);
 }
 
 // ---------- montos que cuentan ----------

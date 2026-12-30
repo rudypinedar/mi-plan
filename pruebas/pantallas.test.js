@@ -10,7 +10,7 @@ const planEjemplo = require("./plan-ejemplo.js");
 const { iniciar } = require("./ayuda.js");
 
 const RAIZ = path.join(__dirname, ".."), leer = f => fs.readFileSync(path.join(RAIZ, f), "utf8");
-const FUENTE = ["app.js", "pantallas.js", "secciones.js", "detalles.js", "efectos.js"].map(f => leer("js/" + f)).join("\n");
+const FUENTE = ["app.js", "graficas.js", "pantallas.js", "secciones.js", "detalles.js", "efectos.js"].map(f => leer("js/" + f)).join("\n");
 
 // hoy: "AAAA-MM-DD". Devuelve lo que la app deja a mano, con el plan ya cargado.
 function app(hoy, cambiar) {
@@ -349,7 +349,31 @@ test("pagos grandes: las pantallas dicen que el fondo guarda y en qué meses pag
     s.funds.find(f => f.id === "emerg").sobraHasta = ENG.keyAdd(s.current, 3); s.order = ["fund:abono", "fund:emerg", ...s.order.filter(x => !x.startsWith("fund:"))];
   });
   const dice = /Guarda lo que sobra y lo paga a tus deudas en mayo y noviembre/, limpio = (v, h) => assert.ok(!/\bundefined\b|\bNaN\b|\$0<\/small>/.test(h), `${v} muestra un dato roto`);
-  assert.match(a.ver("fondos"), dice); limpio("fondos", a.ver("fondos"));
+  assert.match(a.ver("fondos"), /Guarda lo que sobra/); a.foco.fondo = "abono"; assert.match(a.ver("fondo"), dice); limpio("fondos", a.ver("fondos"));
   assert.match(a.ver("deudas"), /aquí va lo que sobra cada mes/); limpio("deudas", a.ver("deudas"));
   a.toca("order-mode", {}); assert.match(a.ver("deudas"), dice); assert.match(a.ver("deudas"), /Recibe lo que sobre hasta/);
+});
+
+test("gráficas: la torta reparte el total completo y cada grupo guarda su color", () => {
+  const a = app(HOY, (s, m) => { for (const i of m.items.filter(i => i.source === "salary" && !i.envelope).slice(0, 6)) { i.paid = true; i.paidAmount = i.amount; } });
+  for (const v of ["mes", "dinero", "gastos", "deudas"]) {
+    const h = a.ver(v), arcos = [...h.matchAll(/class="t-arco gc(\d)"[^>]*stroke-dasharray="([\d.]+) ([\d.]+)" stroke-dashoffset="(-?[\d.]+)"/g)];
+    assert.ok(arcos.length > 1, `${v} no trae torta`);
+    // Cada pedazo empieza donde termina el anterior y el último cierra la vuelta
+    const vuelta = +arcos[0][3], fin = -arcos.at(-1)[4] + +arcos.at(-1)[2]; assert.ok(Math.abs(vuelta - fin) < 3, `${v}: la torta no cierra`);
+    assert.ok(!/\sstyle=|\son[a-z]+=/.test(h), `${v} lleva estilos en línea`);
+  }
+  const d = a.dineroDe(a.mes()); assert.equal(d.destinos.map(x => x.c).join(), [...new Set(d.destinos.map(x => x.c))].sort().join(), "un color se repite o cambia de lugar");
+  assert.equal(ENG.r2(d.destinos.reduce((x, y) => x + y.total, 0)), d.va);
+});
+
+test("gráficas: las columnas del plan empiezan en lo que debés hoy y terminan en lo que dice la proyección", () => {
+  const a = app(HOY), h = a.ver("plan"), p = a.getProj(), col = h.match(/data-col="anios"[\s\S]*?<\/svg>/); assert.ok(col, "el plan no trae columnas");
+  const f0 = n => "$" + Math.round(n).toLocaleString("en-US"), dice = col[0].match(/aria-label="([^"]+)"/)[1];
+  assert.ok(dice.includes(`Hoy: ${f0(ENG.deudaTotal(a.plan()))}`), dice); if (p.debtFree) assert.match(dice, /: \$0\.$/);
+});
+
+test("dinero: lo que ya tenés no pide marcarlo, solo lo que falta por llegar", () => {
+  const a = app(HOY, (s, m) => { m.items.push({ id: "sob", kind: "carry", source: "income", name: "Sobrante del mes anterior", amount: 50, paid: false }); ENG.recibirLoQueYaTiene(s, m); }), h = a.ver("dinero");
+  assert.match(h, /Te quedó del mes pasado/); assert.ok(!/marcalo/i.test(h));
 });

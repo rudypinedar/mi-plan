@@ -35,6 +35,9 @@
   --c-money-edge:#123A2C;    /* contorno de los puntos de la gráfica */
   --c-money-soft:#EFF7DF;    /* fondo suave lima: área de la gráfica, mes actual, "con tu plan" */
   --c-bar:#4E8820;           /* barras de avance y línea de la gráfica */
+  /* Gráficas de torta: un color fijo por cosa, siempre en este orden. Probados para daltonismo y contraste.
+     1 verde · 2 lima · 3 azul · 4 ocre · 5 gris ("todo lo demás"). El nombre y el monto siempre van al lado. */
+  --g-1:#157A52; --g-2:#86AE38; --g-3:#1C7DB0; --g-4:#C98A1B; --g-5:#A9A498;
   /* Estado: -ink para texto, -fill para barras e íconos, -soft para fondos.
      "ok" tira a esmeralda/verde azulado para no confundirse con el verde de las barras. */
   --c-ok:#0A6B5A;      --c-ok-fill:#0E8872;      --c-ok-soft:#D8F0EA; --c-on-ok:#FFFFFF;      /* pagado, recibido, cuadra */
@@ -57,7 +60,7 @@
   --c-bg:#0B120F; --c-surface:#141D19; --c-sunken:#1C2722; --c-line:#283630; --c-line-strong:#6A7D74; --c-track:#24312B;
   --c-ink:#ECEEF4; --c-ink-2:#A8B5AE; --c-ink-3:#82918A;
   --c-brand:#CDEF8F; --c-on-brand:#10241B; --c-brand-ink:#CDEF8F; --c-brand-edge:transparent; --c-brand-soft:#24392C;
-  --c-money:#2B4A35; --c-on-money:#DDF7B0; --c-money-edge:#ECEEF4; --c-money-soft:#1E3324; --c-bar:#A3D65C;
+  --c-money:#2B4A35; --c-on-money:#DDF7B0; --c-money-edge:#ECEEF4; --c-money-soft:#1E3324; --c-bar:#A3D65C; --g-1:#23875F; --g-2:#87AB3E; --g-3:#3A97CC; --g-4:#C4902E; --g-5:#5F6E67;
   --c-ok:#5FD6BC;     --c-ok-fill:#3DBFA3;     --c-ok-soft:#0F342E; --c-on-ok:#0B120F;
   --c-warn:#EDBE5F;   --c-warn-fill:#E0A93A;   --c-warn-soft:#3A2E12;
   --c-danger:#FF9486; --c-danger-fill:#F0705F; --c-danger-soft:#43201C;
@@ -69,7 +72,7 @@
     --c-bg:#0B120F; --c-surface:#141D19; --c-sunken:#1C2722; --c-line:#283630; --c-line-strong:#6A7D74; --c-track:#24312B;
     --c-ink:#ECEEF4; --c-ink-2:#A8B5AE; --c-ink-3:#82918A;
     --c-brand:#CDEF8F; --c-on-brand:#10241B; --c-brand-ink:#CDEF8F; --c-brand-edge:transparent; --c-brand-soft:#24392C;
-    --c-money:#2B4A35; --c-on-money:#DDF7B0; --c-money-edge:#ECEEF4; --c-money-soft:#1E3324; --c-bar:#A3D65C;
+    --c-money:#2B4A35; --c-on-money:#DDF7B0; --c-money-edge:#ECEEF4; --c-money-soft:#1E3324; --c-bar:#A3D65C; --g-1:#23875F; --g-2:#87AB3E; --g-3:#3A97CC; --g-4:#C4902E; --g-5:#5F6E67;
     --c-ok:#5FD6BC;     --c-ok-fill:#3DBFA3;     --c-ok-soft:#0F342E; --c-on-ok:#0B120F;
     --c-warn:#EDBE5F;   --c-warn-fill:#E0A93A;   --c-warn-soft:#3A2E12;
     --c-danger:#FF9486; --c-danger-fill:#F0705F; --c-danger-soft:#43201C;

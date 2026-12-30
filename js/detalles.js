@@ -4,6 +4,8 @@
  * Se carga después de js/secciones.js. Las pantallas principales van cortas;
  * aquí se consulta todo lo demás, sin tener que preguntarlo en otro lado.
  */
+// Una explicación larga no estorba: queda guardada y se abre si querés leerla
+const notaPlegada = (id, t) => t ? plegable("nota:" + id, `<div class="fila">${icoC("info")}<div><span class="t">Por qué está así</span></div>${chev()}</div>`, `<div class="dentro"><p class="explica">${esc(t)}</p></div>`) : "";
 const dr = (l, v) => v == null || v === "" || v === false ? "" : `<div class="dr"><span>${l}</span><b>${v}</b></div>`;
 const lista = html => html ? `<div class="grupo">${html}</div>` : "";
 const pestanas = (xs, act, sel, nombre) => `<div class="pest" role="group" aria-label="${nombre}">${xs.map(([v, t]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${v === sel}">${t}</button>`).join("")}</div>`;
@@ -62,9 +64,9 @@ function movFiltrados() {
   return movimientos().filter(x => (foco.movTipo === "todo" || x.tipo === foco.movTipo) && (!foco.movMes || x.k === foco.movMes) && (!q || sinTildes(`${x.t} ${x.s} ${x.m.toFixed(2)}`).includes(q)));
 }
 function movLista() {
-  const xs = movFiltrados(), suma = t => xs.filter(x => x.tipo === t).reduce((a, x) => a + x.m, 0);
+  const xs = movFiltrados(), q = foco.movQ.trim(), suma = t => xs.filter(x => x.tipo === t).reduce((a, x) => a + x.m, 0);
   const partes = [["gasto", "gastos"], ["pago", "pagos"], ["ingreso", "ingresos"]].filter(([t]) => suma(t) > 0.004).map(([t, n]) => `${fmt(suma(t))} en ${n}`);
-  return `<p class="pie-nota arriba" aria-live="polite">${plural(xs.length, "movimiento", "movimientos")}${partes.length ? " · " + partes.join(" · ") : ""}</p>${listaMov(xs, foco.movN)}`;
+  return `<p class="pie-nota arriba" aria-live="polite">${plural(xs.length, "movimiento", "movimientos")}${(foco.movMes || q || foco.movTipo !== "todo") && partes.length ? " · " + partes.join(" · ") : ""}</p>${listaMov(xs, foco.movN)}`;
 }
 function vMovimientos() {
   return `<div class="una"><div class="filtros"><input class="campo" id="movq" type="search" placeholder="Buscar" aria-label="Buscar por comercio, pago o monto" value="${esc(foco.movQ)}" autocomplete="off">
@@ -113,17 +115,22 @@ function rutaCuota(d) {
   return out;
 }
 const sumaDe = (xs, c) => ENG.r2(xs.reduce((a, r) => a + (r[c] || 0), 0));
+// Columnas para ver cómo cambia un saldo: cada mes si son pocos; si no, dos por año (o una) y el final
+function columnasDe(pares, o) {
+  if (pares.length < 4) return "";
+  const salto = pares.length <= 14 ? 1 : pares.length <= 40 ? 3 : 6, xs = pares.filter(([k], i) => i === 0 || i === pares.length - 1 || +k.slice(5) % salto === 0 && pares.length - 1 - i >= salto / 2);
+  return columnas({ id: o.id, meta: o.meta, dice: o.dice, barras: xs.map(([k, v], i) => ({ t: xs.length <= 7 ? mesCorto(k).replace(/ 20(\d\d)$/, " $1") : mesCorto(k).replace(/ 20(\d\d)$/, " $1"), titulo: longK(k), v, lee: o.lee ? o.lee(v) : "", tono: i === xs.length - 1 && o.termina ? "fin" : i === 0 ? "hoy" : "" })) });
+}
 function deudaGrafica(d, p) {
-  const plan = rutaPlan(d, p).map(r => [r.k, r.bal]), solo = rutaCuota(d); if (plan.length < 4) return "";
-  const otra = solo.length ? [[S.current, d.balance], ...solo.filter(r => r.k > S.current).map(r => [r.k, r.bal])] : [], fin = finDe(rutaPlan(d, p)), ult = solo.at(-1);
-  return lineas({ id: "deuda", principal: plan, nombre: "Con tu plan", otra: otra.length > 3 ? otra : [], nombreOtra: "Solo la cuota", fin: fin && fin.k, nombreFin: "En cero", dice: `Lo que vas a deber de ${d.name} mes a mes.${fin ? ` Con tu plan llega a cero en ${ENG.longLabel(fin.k)}` : ""}${fin && ult ? `; pagando solo la cuota, en ${ENG.longLabel(ult.k)}` : ""}.` });
+  const plan = rutaPlan(d, p).map(r => [r.k, r.bal]), fin = finDe(rutaPlan(d, p)), ini = d.balance;
+  return columnasDe(plan, { id: "deuda", termina: !!fin, lee: v => v <= 0.5 ? "¡Terminaste!" : ini - v > 0.5 ? `${fmt0(ini - v)} menos que hoy` : "", dice: `Lo que vas a deber de ${d.name}.${fin ? ` Llega a cero en ${ENG.longLabel(fin.k)}.` : ""}` });
 }
 function deudaResumen(d, p, hito) {
   const m = S.months[S.current], suyos = m ? m.items.filter(i => i.debtId === d.id && i.source !== "income" && (i.debtSign ?? -1) === -1) : [];
   const mes = ENG.r2(suyos.reduce((a, i) => a + (i.paid ? i.paidAmount : i.amount), 0)), falta = ENG.r2(suyos.filter(i => !i.paid).reduce((a, i) => a + i.amount, 0)), prox = suyos.filter(i => !i.paid).map(i => venceDe(i, S.current)).filter(Boolean).sort((a, b) => a - b)[0];
   const cuotas = S.debts.filter(x => x.parent === d.id && x.balance > 0.005), int = p.interestBy[d.id] || 0, solo = rutaCuota(d), fin = solo.at(-1);
   const este = dr("Este mes le pagás", mes > 0.004 ? fmt(mes) : "Nada") + (falta > 0.004 ? dr("Te falta", `${fmt(falta)}${prox ? ` · ${fechaPago(prox).t.toLowerCase()}` : ""}`) : mes > 0.004 ? dr("Estado", `<span class="t-ok">Pagado</span>`) : "") +
-    dr(d.kind === "card" ? "Interés al mes si no la pagás completa" : "Interés aproximado al mes", d.rate ? d.balance > 0.5 ? fmt(d.balance * d.rate / 12) : "" : "Sin interés") + dr("Intereses que faltan con tu plan", d.rate && d.balance > 0.5 ? int > 0.004 ? fmt(int) : "Ninguno" : "");
+    dr(d.kind === "card" ? "Interés si no la pagás completa" : "Interés de cada mes, aproximado", d.rate ? d.balance > 0.5 ? fmt(d.balance * d.rate / 12) : "" : "Sin interés") + dr("Intereses de aquí al final", d.rate && d.balance > 0.5 ? int > 0.004 ? fmt(int) : "Ninguno" : "");
   let cmp = "";
   if (fin && hito) {
     const ahorro = Math.max(0, sumaDe(solo, "int") - int), antes = Math.max(0, monthsBetween(hito.k, fin.k));
@@ -198,14 +205,13 @@ function vFondo() {
   const p = getProj(), x = metas().find(y => y.id === f.id), e = f.target > 0 && x ? textoMeta(x) : { t: "", s: "", tono: "" }, m = S.months[S.current], mes = m ? sumaDe(m.items.filter(i => i.fundId === f.id && i.source !== "income").map(i => ({ v: i.paid ? i.paidAmount : i.amount })), "v") : 0;
   const filas = []; let antes = f.balance;
   for (let i = 0; i < p.rows.length; i++) { const bal = p.rows[i].funds[f.id] || 0, pay = ENG.r2(bal - antes), fin = f.target > 0 && bal >= f.target - 0.01; if (Math.abs(pay) > 0.004) filas.push({ k: p.rows[i].k, pay, bal, now: i === 0, fin }); antes = bal; if (fin) break; }
-  const fijo = ENG.sched(f.schedule, S.current), sig = (f.schedule || []).filter(s => s.from > S.current && s.amount !== fijo).sort((a, b) => a.from < b.from ? -1 : 1)[0], cambia = sig ? dr(`Desde ${ENG.longLabel(sig.from)}`, sig.amount > 0 ? `${fmt(sig.amount)} al mes` : "Sin aporte") : "";
+  const fijo = ENG.sched(f.schedule, S.current), sig = (f.schedule || []).filter(s => s.from > S.current && s.amount !== fijo).sort((a, b) => a.from < b.from ? -1 : 1)[0], soloUno = !!sig && (f.schedule || []).some(s => s.from === ENG.keyAdd(sig.from, 1) && s.amount !== sig.amount), cambia = sig ? dr(`${soloUno ? "En" : "Desde"} ${ENG.longLabel(sig.from)}`, sig.amount > 0 ? `${fmt(sig.amount)}${soloUno ? "" : " al mes"}` : "Sin aporte") : "";
   const movs = movimientos().filter(y => y.fundId === f.id), sacado = (f.history || []).slice().reverse();
   return `<div class="una"><div class="hero"><p class="lbl">Tenés</p><p class="cifra num">${money(f.balance)}</p><p class="sub">${f.target > 0 ? `de ${fmt(f.target)} · ${f.balance >= f.target - 0.01 ? "completo" : `faltan <b>${fmt(f.target - f.balance)}</b>`}` : "Sin meta fija"}</p>
     ${f.target > 0 ? `<div class="avance">${barra(f.balance / f.target * 100, f.balance >= f.target - 0.01 ? "ok" : "")}<span>${esc(e.t ? `${e.t}. ${e.s}` : e.s || "Ponele una fecha y te digo si vas a tiempo")}</span></div>` : ""}</div>
-    ${f.note ? `<p class="pie-nota arriba">${esc(f.note)}</p>` : ""}
-    <div class="grupo">${filaIr("output", "Usar dinero de este fondo", "", `data-act="withdraw" data-id="${esc(f.id)}"`)}${filaIr("tune", "Cambiar meta, aporte o fecha", "", `data-act="fund" data-id="${esc(f.id)}"`)}</div>
-    ${sec("Aportes")}${lista(dr("Este mes", mes > 0.004 ? fmt(mes) : "Nada") + (Math.abs(fijo - mes) > 0.004 ? dr("Fijo de cada mes", fijo > 0 ? fmt(fijo) : "No tiene") : "") + cambia + (S.order.includes("fund:" + f.id) ? dr("Lo que sobra", f.soltar || f.sobraHasta ? sobraTxt(f) : "También lo recibe, según tu orden de pago") : ""))}
-    ${filas.length ? sec("Cómo va a crecer") + (filas.length > 3 ? lineas({ id: "fondo", principal: [[ENG.keyAdd(filas[0].k, -1), ENG.r2(filas[0].bal - filas[0].pay)], ...puntosDe(filas)], nombre: "Lo que llevás", fin: filas.at(-1).fin ? filas.at(-1).k : null, meta: f.target, nombreFin: "Completo", dice: `Cómo crece ${f.name}: llega a ${fmt0(filas.at(-1).bal)} en ${ENG.longLabel(filas.at(-1).k)}.` }) + '<div class="u-mt14"></div>' : "") + tablaMeses("f" + f.id, filas, ["Mes", "Apartás", "Llevás", "Completo"]) : ""}
+    <div class="grupo">${filaIr("output", "Usar dinero de este fondo", "", `data-act="withdraw" data-id="${esc(f.id)}"`)}${filaIr("tune", "Cambiar meta, aporte o fecha", "", `data-act="fund" data-id="${esc(f.id)}"`)}${notaPlegada("fondo:" + f.id, f.note)}</div>
+    ${sec("Lo que apartás")}${lista(dr("Este mes", mes > 0.004 ? fmt(mes) : "Nada") + (Math.abs(fijo - mes) > 0.004 ? dr("Cada mes", fijo > 0 ? fmt(fijo) : "No tiene") : "") + cambia + (S.order.includes("fund:" + f.id) ? dr("Además", f.soltar || f.sobraHasta ? sobraTxt(f) : "También lo recibe, según tu orden de pago") : ""))}
+    ${filas.length ? sec("Cómo va a crecer") + (filas.length > 3 ? columnasDe(puntosDe(filas), { id: "fondo", termina: filas.at(-1).fin, meta: f.target > 0 && !filas.at(-1).fin && f.target < filas.at(-1).bal * 3 ? f.target : 0, lee: v => f.target > 0 ? v >= f.target - 0.01 ? "¡Completo!" : `Faltan ${fmt0(f.target - v)}` : "", dice: `Cómo crece ${f.name}: llega a ${fmt0(filas.at(-1).bal)} en ${ENG.longLabel(filas.at(-1).k)}.` }) + '<div class="u-mt14"></div>' : "") + tablaMeses("f" + f.id, filas, ["Mes", "Apartás", "Llevás", "Completo"]) : ""}
     ${sec("Movimientos")}${movs.length ? listaMov(movs, foco.movN) : `<p class="empty">Todavía no has marcado ningún aporte.</p>`}
     ${sacado.length ? sec("Lo que usaste") + lista(sacado.map(h => dr(esc(`${fechaCorta(String(h.at).slice(0, 10))}${h.note ? " · " + h.note : ""}`), fmt(Math.abs(h.amount)))).join("")) : ""}</div>`;
 }
@@ -252,12 +258,20 @@ function vGastos() {
   const ks = monthKeys().slice().reverse(), k = S.months[foco.gasMes] ? foco.gasMes : S.current, cur = gastoDelMes(k), ant = gastoDelMes(ENG.keyAdd(k, -1)), hayAnt = !!S.months[ENG.keyAdd(k, -1)], cerrado = S.months[k].closed;
   const xs = [...cur.values()].sort((a, b) => b.total - a.total), total = sumaDe(xs, "total"), totAnt = sumaDe([...ant.values()], "total"), antes = ENG.longLabel(ENG.keyAdd(k, -1)).split(" ")[0];
   const compara = x => { if (!hayAnt) return ""; const a = (ant.get(x.c) || { total: 0 }).total; if (!cerrado) return a > 0.004 ? `En ${antes}: ${fmt(a)}` : `Nada en ${antes}`; const d = ENG.r2(x.total - a); return Math.abs(d) < 0.5 ? `Igual que en ${antes}` : a < 0.005 ? `Nada en ${antes}` : `${fmt(Math.abs(d))} ${d > 0 ? "más" : "menos"} que en ${antes}`; };
-  const cab = x => `${icoC(x.ico)}<span class="t">${esc(x.nombre)}</span><span class="m num">${fmt(x.total)}</span>${barra(x.total / Math.max(xs[0].total, 1) * 100)}<span class="s col">${esc([x.total / total < 0.01 ? "Menos del 1%" : `${Math.round(x.total / total * 100)}% del total`, compara(x)].filter(Boolean).join(" · "))}</span>`;
+  const cab = x => `${icoC(x.ico)}<span class="t">${esc(x.nombre)}</span><span class="m num">${fmt(x.total)}</span>${barra(x.total / Math.max(xs[0].total, 1) * 100)}<span class="s col">${esc(compara(x))}</span>`;
   const fila = x => x.sobre ? `<button class="sobre" data-act="env" data-k="${k}" data-id="${esc(x.id)}">${cab(x)}</button>` : plegable(`gas:${k}:${x.c}`, `<div class="sobre">${cab(x)}</div>`, `<div class="dentro">${x.xs.slice().sort((a, b) => b.paidAmount - a.paidAmount).map(i => `<div class="row"><button class="main" data-act="item" data-k="${k}" data-id="${esc(i.id)}"><span class="t">${esc(i.name)}</span>${i.paidAt ? `<span class="m">${esc(fechaCorta(String(i.paidAt).slice(0, 10)))}</span>` : ""}</button><div class="amt num">${fmt(i.paidAmount)}</div></div>`).join("")}</div>`);
   const com = new Map(); for (const it of S.months[k].items) for (const g of it.spent || []) { const c = normComercio(g.note) || "SIN NOMBRE", o = com.get(c) || com.set(c, { n: 0, total: 0, t: String(g.note || "Sin nombre").replace(/ \(.*?\)/g, "").replace(/ · .*/, "") }).get(c); o.n++; o.total = ENG.r2(o.total + g.amount); }
   const top = [...com.values()].sort((a, b) => b.total - a.total).slice(0, 8), g2 = (t, ys) => ys.length ? sec(t, `<span class="nota num">${fmt(sumaDe(ys, "total"))}</span>`) + `<div class="grupo">${ys.map(fila).join("")}</div>` : "";
+  const deGrupo = x => x.sobre ? "dia" : grupoGasto(x.xs[0]);
+  // Lo que no es del día a día va guardado por grupo, con el mismo color de la torta
+  const otros = GRUPOS.filter(g => g.id !== "dia").map(g => { const ys = xs.filter(x => deGrupo(x) === g.id); return ys.length ? plegable(`gg:${k}:${g.id}`, `<div class="fila clave"><i class="k gk${g.c}"></i><div><span class="t">${g.nombre}</span><span class="s">${esc(ys.map(x => x.nombre).slice(0, 4).join(", "))}</span></div><span class="der"><span class="m num">${fmt(sumaDe(ys, "total"))}</span>${chev()}</span></div>`, ys.map(fila).join(""), "pago mas") : ""; }).join("");
+  const partes = GRUPOS.map(g => ({ nombre: g.nombre, c: g.c, v: sumaDe(xs.filter(x => deGrupo(x) === g.id), "total") }));
+  const reparto = sec("En qué se fue") + `<div class="grupo">${torta({ partes, centro: [cerrado ? "Salieron" : "Han salido", fmt0(total)], dice: `En qué se fue el dinero en ${ENG.longLabel(k)}.` })}</div>`;
+  // Los últimos seis meses, para ver si este va más alto o más bajo
+  const serie = monthKeys().filter(x => x <= k).slice(-6).map(x => ({ t: mesCorto(x).split(" ")[0], titulo: longK(x), v: sumaDe([...gastoDelMes(x).values()], "total"), lee: x === S.current ? "Va en camino" : "", tono: x === k ? "hoy" : "" }));
+  const meses = serie.length > 1 ? sec("Comparado con otros meses") + columnas({ id: "gastos", barras: serie, dice: `Lo que salió cada mes. ${serie.map(x => `${x.titulo}: ${fmt0(x.v)}`).join(". ")}.` }) : "";
   return `<div class="una"><div class="filtros">${selMes("gasmes", ks, k)}</div><div class="hero"><p class="lbl">${cerrado ? "Salieron" : "Han salido"} en ${esc(ENG.longLabel(k))}</p><p class="cifra num">${money(total)}</p><p class="sub">${hayAnt ? `En ${antes} ${cerrado ? "salieron" : "completo salieron"} ${fmt(totAnt)}` : "Es el primer mes de tu plan"}</p></div>
-    ${xs.length ? g2("Día a día", xs.filter(x => x.sobre)) + g2("Pagos y ahorro", xs.filter(x => !x.sobre)) : `<p class="empty">Todavía no ha salido dinero este mes.</p>`}
+    ${xs.length ? reparto + meses + g2("Día a día", xs.filter(x => x.sobre)) + (otros ? sec("Lo demás") + `<div class="grupo">${otros}</div>` : "") : `<p class="empty">Todavía no ha salido dinero este mes.</p>`}
     ${top.length ? sec("Dónde más compraste") + lista(top.map(x => dr(`${esc(x.t)}${x.n > 1 ? ` · ${x.n} veces` : ""}`, fmt(x.total))).join("")) : ""}</div>`;
 }
 
@@ -273,8 +287,8 @@ function vMeses() {
   const p = getProj(), base = new Map(S.baseline || []), prox = p.rows.slice(1), ult = monthKeys().at(-1), nom = id => (ENG.debtById(S, id) || {}).name || "";
   const futuro = (r, i) => {
     const antes = p.rows[i].debt, d = ENG.r2(antes - r.debt), pagos = Object.entries(r.pay).filter(([, v]) => v > 0.004).sort((a, b) => b[1] - a[1]), fondos = S.funds.map(f => [f.name, ENG.r2((r.funds[f.id] || 0) - (p.rows[i].funds[f.id] || 0))]).filter(([, v]) => v > 0.004), int = Object.values(r.ints).reduce((a, v) => a + v, 0);
-    const dentro = `<div class="dentro">${pagos.map(([id, v]) => dr(esc(nom(id)), fmt(v + segurosDe(ENG.debtById(S, id) || {})))).join("")}${fondos.map(([n, v]) => dr(`Ahorro: ${esc(corto({ name: n }))}`, fmt(v))).join("")}${dr("Intereses del mes", int > 0.004 ? fmt(int) : "")}${base.has(r.k) ? dr("Plan original", `debías ${fmt0(base.get(r.k))}`) : ""}${monthsBetween(ult, r.k) <= 24 ? `<div class="hecho"><button class="btn chico suave" data-act="ir-mes" data-k="${r.k}">Ver ese mes completo</button></div>` : ""}</div>`;
-    return plegable("mm:" + r.k, `<div class="fila sin-ico"><div><span class="t">${longK(r.k)}</span><span class="s">${d >= 0 ? `Baja ${fmt0(d)}` : `Sube ${fmt0(-d)}: entra una deuda nueva`}${r.extra ? ` · abonás ${fmt0(r.extra)} extra` : ""}</span></div><span class="der"><span class="m num">${r.debt <= 0.5 ? "En cero" : fmt0(r.debt)}</span>${chev()}</span></div>`, dentro);
+    const dentro = `<div class="dentro">${pagos.map(([id, v]) => dr(esc(nom(id)), fmt(v + segurosDe(ENG.debtById(S, id) || {})))).join("")}${fondos.map(([n, v]) => dr(`Ahorro: ${esc(corto({ name: n }))}`, fmt(v))).join("")}${dr("Intereses del mes", int > 0.004 ? fmt(int) : "")}${base.has(r.k) ? dr("En tu primer plan", `debías ${fmt0(base.get(r.k))}`) : ""}${monthsBetween(ult, r.k) <= 24 ? `<div class="hecho"><button class="btn chico suave" data-act="ir-mes" data-k="${r.k}">Ver ese mes completo</button></div>` : ""}</div>`;
+    return plegable("mm:" + r.k, `<div class="fila sin-ico"><div><span class="t">${longK(r.k)}</span><span class="s">${d >= 0 ? `Baja ${fmt0(d)}` : `Sube ${fmt0(-d)}: entra una deuda nueva`}${r.extra > 50 ? ` · ${fmt0(r.extra)} son pago extra` : ""}</span></div><span class="der"><span class="m num">${r.debt <= 0.5 ? "En cero" : fmt0(r.debt)}</span>${chev()}</span></div>`, dentro);
   };
   const pasado = k => {
     const m = S.months[k], s = m.summary || {}, int = Object.values(m.interest || {}).reduce((a, v) => a + v, 0);
@@ -283,8 +297,8 @@ function vMeses() {
   };
   const luego = new Map(); prox.slice(12).forEach((r, j) => { const a = anio2(r.k); (luego.get(a) || luego.set(a, []).get(a)).push(futuro(r, j + 12)); });
   return `<div class="una"><div class="hero"><p class="lbl">Hoy debés</p><p class="cifra num">${money(ENG.deudaTotal(S))}</p><p class="sub">${p.debtFree ? `Llegás a cero en <b class="resalte">${ENG.longLabel(p.debtFree)}</b>` : "Con estos números las deudas no terminan."}</p></div>
-    <p class="pie-nota arriba">El monto de cada mes es lo que quedarías debiendo al cerrarlo. Tocá uno para ver a quién le pagás.</p>
+    <p class="pie-nota arriba">Cada monto es lo que vas a deber al terminar ese mes. Tocá uno para ver a quién le pagás.</p>
     ${sec("Los próximos 12 meses")}<div class="grupo">${prox.slice(0, 12).map(futuro).join("")}</div>
-    ${[...luego].map(([a, hs]) => sec(a) + `<div class="grupo">${hs.join("")}</div>`).join("")}
-    ${sec("Lo que ya pasó")}<div class="grupo">${monthKeys().slice().reverse().map(pasado).join("")}</div>${S.baselineNote ? `<p class="pie-nota">Plan original: ${esc(S.baselineNote)}</p>` : ""}</div>`;
+    ${luego.size ? sec("Después") + `<div class="grupo">${[...luego].map(([a, hs]) => { const u = prox.filter(r => anio2(r.k) === a).at(-1); return plegable("mma:" + a, `<div class="fila sin-ico"><div><span class="t">${a}</span><span class="s">${plural(hs.length, "mes", "meses")} · así terminás ese año</span></div><span class="der"><span class="m num">${u.debt <= 0.5 ? "En cero" : fmt0(u.debt)}</span>${chev()}</span></div>`, hs.join(""), "pago mas"); }).join("")}</div>` : ""}
+    ${sec("Lo que ya pasó")}<div class="grupo">${monthKeys().slice().reverse().map(pasado).join("")}</div>${S.baselineNote ? `<p class="pie-nota">Tu primer plan: ${esc(S.baselineNote)}</p>` : ""}</div>`;
 }

@@ -50,7 +50,7 @@ function sobresHTML(m, k) {
   const pct = x => x.amount > 0 ? ENG.spentOf(x) / x.amount : 1;
   const orden = r.xs.slice().sort((a, b) => (quedaDe(b) < -0.004) - (quedaDe(a) < -0.004) || pct(b) - pct(a)).concat(r.aparte);
   const N = 4, lista = verSobres || orden.length <= N + 1 ? orden : orden.slice(0, N);
-  return sec("Sobres", `<span class="nota num">${fmt(r.gast)} de ${fmt(r.pres)}</span>`) +
+  return sec("Sobres", `<span class="nota">Gastaste <span class="num">${fmt(r.gast)}</span> de <span class="num">${fmt0(r.pres)}</span></span>`) +
     `<div class="grupo">${semanaSobres(k)}${lista.map(x => filaSobre(x, r.aparte.includes(x))).join("")}${orden.length > N + 1 ? `<button class="fila-mas" data-act="ver-sobres" aria-expanded="${verSobres}">${verSobres ? "Ver menos" : `Ver los ${orden.length} sobres`}${ms(verSobres ? "expand_less" : "expand_more")}</button>` : ""}</div>`;
 }
 
@@ -109,10 +109,15 @@ function cuandoGrupo(g, m, k) {
   const ps = g.items.filter(x => esPago(x)), c = ps.length && S.months[k] ? cuandoDe(ps[0], k, m) : null, fs = new Set(ps.map(fuenteDe));
   return [c && c.t !== "Sin fecha" ? c.t : "", fs.size === 1 ? `con lo del ${[...fs][0]}` : fs.size > 1 ? "con lo del 20 y lo del 30" : ""].filter(Boolean).join(" · ");
 }
+// Un pago sin fecha se hace cuando cae el dinero con que se paga: eso es lo que sirve saber
+function conQue(g) {
+  const fs = new Set(g.items.map(fuenteDe)); if (g.pw === "Cuenta de impuestos" || (fs.size === 1 && fs.has("30"))) return "Cuando lleguen los honorarios";
+  return fs.size === 1 && fs.has("20") ? "Con tu salario" : fs.has("20") && fs.has("30") ? "Con el salario y los honorarios" : "Sin fecha fija";
+}
 function grupoHTML(g, m, k) {
   const f = g.due ? fechaPago(g.due) : null;
   const sumaAp = ENG.r2(g.aparte.reduce((a, x) => a + x.amount, 0));
-  const sub = !g.n ? "Aparte, con dinero que te devuelven" : [f ? f.t : g.pw === "Cuenta de impuestos" ? "Cuando lleguen los honorarios" : "Sin fecha", g.n > 1 ? `${g.n} pagos` : g.nombre !== g.destino ? g.destino : g.items[0] ? nombrePago(g.items[0], g) : ""].filter(Boolean).join(" · ");
+  const sub = !g.n ? "Aparte, con dinero que te devuelven" : [f ? f.t : conQue(g), g.n > 1 ? `${g.n} pagos` : g.nombre !== g.destino ? g.destino : g.items[0] ? nombrePago(g.items[0], g) : ""].filter(Boolean).join(" · ");
   const uno = g.n === 1 && g.items[0], ico = uno && !personaDe(g.pw) && !bankOf(g.pw) ? recIcon(uno) : grpIcon(g.pw);
   const ap = g.aparte;
   const cuando = cuandoGrupo(g, m, k), dentro = `<div class="dentro">${cuando ? `<p class="subt">${esc(Mayus(cuando))}</p>` : ""}${g.items.map(x => filaPago(x, k, g)).join("")}${g.rep.map(filaReponer).join("")}
@@ -144,12 +149,13 @@ function pagosMes(m, k) {
   const todos = gruposPago(m, k), total = ENG.r2(todos.reduce((a, g) => a + g.total, 0));
   const gs = diaSel ? gruposPago(m, k, diaSel) : todos, d = diaSel && new Date(diaSel);
   const hechos = m.items.filter(x => x.paid && !x.envelope && (x.paidAmount || 0) > 0 && (x.source === "salary" || x.tag === "reponer")).sort((a, b) => String(b.paidAt || "").localeCompare(String(a.paidAt || "")));
+  const N = d || gs.length <= 5 ? gs.length : 4, luego = gs.slice(N);
   const cab = d ? `<div class="fila-mas"><span>${Mayus(DIAL[d.getDay()])} ${d.getDate()} de ${MONTHS_LONG[d.getMonth()]}</span><button class="enlace" data-act="dia" data-dia="${esc(diaSel)}">Ver todos</button></div>` : "";
   const cumple = d ? (S.fechas || []).filter(f => f.m === d.getMonth() + 1 && f.d === d.getDate()) : [];
   const extra = cumple.map(f => `<div class="fila">${icoC("cake", "brand")}<div><span class="t">Cumpleaños de ${esc(f.name)}</span></div><span class="m num">${f.amount ? fmt(f.amount) : ""}</span></div>`).join("");
   const vacio = d ? (extra ? "" : `<p class="empty">Nada que pagar este día.</p>`) : `<div class="vacio">${ms("task_alt")}No te queda ningún pago este mes.</div>`;
   const pagados = !d && hechos.length ? plegable("hechos", `<div class="fila-mas"><span class="der t-ok">${ms("check_circle")}${plural(hechos.length, "pagado", "pagados")} · <span class="num">${fmt(hechos.reduce((a, x) => a + x.paidAmount, 0))}</span></span><span class="ms chev" aria-hidden="true">expand_more</span></div>`, `<div class="dentro">${hechos.map(x => rowItem(x, k)).join("")}</div>`) : "";
-  return `<div id="pagos">${sec("Pagos por hacer", total > 0.004 ? `<span class="nota">Faltan <span class="num">${fmt(total)}</span></span>` : "")}${semanaHTML(m, k)}<div class="grupo">${cab}${extra}${gs.map(g => grupoHTML(g, m, k)).join("") || vacio}${pagados}</div></div>`;
+  return `<div id="pagos">${sec("Pagos por hacer", total > 0.004 ? `<span class="nota">Faltan <span class="num">${fmt(total)}</span></span>` : "")}${semanaHTML(m, k)}<div class="grupo">${cab}${extra}${gs.slice(0, N).map(g => grupoHTML(g, m, k)).join("") || vacio}${luego.length ? plegable("pagos:mas", `<div class="fila-mas"><span>Ver ${luego.length} pagos más · <span class="num">${fmt(luego.reduce((a, g) => a + g.total, 0))}</span></span>${ms("expand_more", "chev")}</div>`, luego.map(g => grupoHTML(g, m, k)).join(""), "pago mas") : ""}${pagados}</div></div>`;
 }
 
 // ---------- Mes ----------
@@ -158,27 +164,27 @@ function heroMes(m, k, previa) {
   if (!r.xs.length) { const t = ENG.totals(m); return `<div class="hero"><p class="lbl">${t.pending > 0.004 ? "Te falta pagar" : "Este mes"}</p><p class="cifra num">${t.pending > 0.004 ? money(t.pending) : "Todo pagado"}</p></div>`; }
   if (r.queda < -0.004) return `<div class="hero"><p class="lbl">Te pasaste del día a día</p><p class="cifra num t-danger">${money(-r.queda)}</p><p class="sub">Llevás <b>${fmt(r.gast)}</b> de ${fmt(r.pres)}${dl ? ` · faltan ${plural(dl, "día", "días")}` : ""}</p></div>`;
   const sub = dl ? `Son <b class="resalte">${fmt(r.queda / dl)} por día</b> · ${dl === 1 ? "último día" : `faltan ${dl} días`}` : previa ? `Repartidos en ${plural(r.xs.length, "sobre", "sobres")}` : `Gastaste <b>${fmt(r.gast)}</b> de ${fmt(r.pres)}`;
-  return `<div class="hero"><p class="lbl">${previa ? "Tendrás para el día a día" : dl ? "Te queda para el día a día" : "Quedó del día a día"}</p><p class="cifra num">${money(r.queda)}</p><p class="sub">${sub}</p></div>`;
+  const pct = r.pres > 0 ? r.gast / r.pres * 100 : 0;
+  return `<div class="hero ${previa ? "" : "con-anillo"}"><div><p class="lbl">${previa ? "Tendrás para el día a día" : dl ? "Te queda para el día a día" : "Quedó del día a día"}</p><p class="cifra num">${money(r.queda)}</p><p class="sub">${sub}</p></div>${previa ? "" : anillo(pct, `<b class="num">${Math.round(pct)}%</b><small>gastado</small>`, pct >= 90 ? "warn" : "", "grande")}</div>`;
 }
 function dineroLinea(m) {
-  const d = dineroDe(m), t = ENG.totals(m), pct = d.entran > 0 ? d.llego / d.entran * 100 : 0;
-  const sig = d.fuentes.filter(f => !f.ok && f.cuando).sort((a, b) => a.orden - b.orden)[0];
-  const cuadra = Math.abs(t.free) < 0.5 ? "todo repartido" : t.free > 0 ? `${fmt(t.free)} sin repartir` : `faltan ${fmt(-t.free)}`;
-  const deben = debenTotal();
-  return sec("Dinero del mes", enlace("Ver detalle", 'data-ir="dinero"')) + `<div class="grupo"><button class="sobre sin-ico" data-ir="dinero"><span class="t">Ya entró</span><span class="m num">${fmt(d.llego)}<small class="de">de ${fmt(d.entran)}</small></span>${barra(pct, "ok")}<span class="s">${esc([sig ? sig.cuando : "", cuadra].filter(Boolean).map((x, i) => i ? x : Mayus(x)).join(" · "))}</span></button>
-    ${`<button class="fila" data-ir="deben">${icoC("handshake", "brand")}<div><span class="t">Te deben</span><span class="s">${esc(deben.nombres || "Anotá quién te debe y no se te olvida")}</span></div><span class="der">${deben.total > 0.004 ? `<span class="m num">${fmt(deben.total)}</span>` : ""}<span class="ms chev" aria-hidden="true">chevron_right</span></span></button>`}</div>`;
+  const d = dineroDe(m), t = ENG.totals(m), falta = ENG.r2(d.entran - d.llego), sig = d.fuentes.filter(f => !f.ok && f.cuando).sort((a, b) => a.orden - b.orden)[0], deben = debenTotal();
+  const s = falta > 0.004 ? `Faltan ${fmt(falta)}${sig ? ` · ${sig.cuando.replace(": llegan", ",").replace(": llega", ",")}` : ""}` : "Ya llegó todo lo de este mes";
+  return sec("A dónde va tu dinero", enlace("Ver detalle", 'data-ir="dinero"')) + `<div class="grupo">${tortaDinero(d, true)}<button class="fila" data-ir="dinero">${icoC("payments", "brand")}<div><span class="t">Ya tenés <span class="num">${fmt(d.llego)}</span> de <span class="num">${fmt(d.entran)}</span></span><span class="s">${esc(s)}</span></div>${chev("chevron_right")}</button>${Math.abs(t.free) < 0.5 ? "" : `<button class="fila" data-ir="dinero">${icoC(t.free > 0 ? "savings" : "priority_high", t.free > 0 ? "warn" : "danger")}<div><span class="t">${t.free > 0 ? `Tenés ${fmt(t.free)} sin destino` : `Te faltan ${fmt(-t.free)}`}</span></div>${chev("chevron_right")}</button>`}
+    ${deben.total > 0.004 ? `<button class="fila" data-ir="deben">${icoC("handshake", "brand")}<div><span class="t">Te deben</span><span class="s">${esc(deben.nombres)}</span></div><span class="der"><span class="m num">${fmt(deben.total)}</span>${chev("chevron_right")}</span></button>` : ""}</div>`;
 }
 function masDelMes(m, k) {
   const ult = k === monthKeys().at(-1), sig = MONTHS_LONG[+ENG.keyAdd(k, 1).slice(5) - 1];
   const f = (ico, t, s, act) => `<button class="fila" data-act="${act}">${icoC(ico)}<div><span class="t">${t}</span>${s ? `<span class="s">${s}</span>` : ""}</div><span class="ms chev" aria-hidden="true">chevron_right</span></button>`;
+  const otras = [m.closed ? "" : f("swap_horiz", "Mover dinero entre sobres", "", "move-any"),
+    ult && !m.closed ? f("refresh", "Recalcular el mes", "Rehace los pagos con tus saldos de hoy", "recalc") : "",
+    m.closed ? f("lock_open", "Reabrir el mes", "", "reopen") : ult ? "" : f("event_available", "Cerrar este mes", "", "close-month"),
+    ult ? f("arrow_forward", `Pasar a ${sig}`, `Cuando recibás tu salario del 20 de ${MONTHS_LONG[periodDates(k).end.getMonth()]}`, "pass-next") : ""].join("");
   return sec("Más de este mes") + `<div class="grupo">
-    ${f("receipt_long", "Movimientos del mes", "Cada gasto, pago e ingreso", "movs-mes")}
-    ${f("donut_small", "En qué se va el dinero", "Por sobre y por categoría", "gastos-mes")}
+    ${f("donut_small", "En qué se te va", "Comparado con el mes anterior", "gastos-mes")}
+    ${f("receipt_long", "Movimientos", "Cada gasto, pago e ingreso", "movs-mes")}
     ${f("add", "Agregar un pago o ingreso", "", "add-item")}
-    ${m.closed ? "" : f("swap_horiz", "Mover dinero entre sobres", "", "move-any")}
-    ${ult && !m.closed ? f("refresh", "Recalcular el mes", "Rehace pagos y abonos con tus saldos de hoy", "recalc") : ""}
-    ${m.closed ? f("lock_open", "Reabrir el mes", "", "reopen") : ult ? "" : f("event_available", "Cerrar este mes", "", "close-month")}
-    ${ult ? f("arrow_forward", `Pasar a ${sig}`, `Cuando recibás tu salario del 20 de ${MONTHS_LONG[periodDates(k).end.getMonth()]}`, "pass-next") : ""}</div>`;
+    ${otras ? plegable("mes:mas", `<div class="fila-mas"><span>Más opciones</span>${ms("expand_more", "chev")}</div>`, otras, "pago mas") : ""}</div>`;
 }
 function vMes() {
   const lastK = monthKeys().at(-1), maxK = ENG.keyAdd(lastK, 24);
@@ -229,14 +235,14 @@ function avisos() {
     pon({ id: "pago:" + g.key, nivel: f.n <= 2 ? 0 : 1, peso: 10 + f.n, tono: f.tono, ico: grpIcon(g.pw), pw: g.pw, t: g.nombre, s: (f.n <= 1 ? f.t : `Vence el ${DIAL[g.due.getDay()]} · en ${f.n} días`) + (g.n > 1 ? ` · ${g.n} pagos` : ""), m: g.total, btn: g.n > 1 ? "Ya pagué todo" : "Ya lo pagué", acc: { act: "pagar-grupo", key: g.key }, ir: { act: "ver-pago", key: g.key } });
   }
   // Sobres pasados
-  for (const x of sobresDe(m)) { const q = quedaDe(x); if (q < -0.5) pon({ id: "sobre:" + x.id, nivel: t.free < -0.5 ? 0 : 1, peso: (t.free < -0.5 ? 20 : 26) - Math.min(5, -q / 20), tono: "danger", ico: iconOf(x) || "wallet", t: `Te pasaste en ${corto(x)}`, s: `Gastaste ${fmt(-q)} de más${t.free < -0.5 ? "" : ". El mes todavía cuadra"}`, btn: "Cubrir con otro sobre", acc: { act: "cubrir", id: x.id }, ir: { act: "env", id: x.id } }); }
+  for (const x of sobresDe(m)) { const q = quedaDe(x); if (q < -0.5) pon({ id: "sobre:" + x.id, nivel: t.free < -0.5 ? 0 : 2, peso: (t.free < -0.5 ? 20 : 56) - Math.min(5, -q / 20), tono: t.free < -0.5 ? "danger" : "", ico: iconOf(x) || "wallet", t: `Gastaste de más en ${corto(x)}`, s: t.free < -0.5 ? `Son ${fmt(-q)} sin cubrir` : `${fmt(-q)} más de lo previsto. Ya está cubierto: el mes sigue en $0`, btn: t.free < -0.5 ? "Cubrir con otro sobre" : "", acc: { act: "cubrir", id: x.id }, ir: { act: "env", id: x.id } }); }
   // El dinero que tiene que llegar
   const d = dineroDe(m), sal = d.fuentes.find(f => f.id === "sal"), hon = d.fuentes.find(f => f.id === "hon");
   if (sal && !sal.ok && dia >= 20 && dia <= 27) pon({ id: "sal", nivel: 0, peso: 5, tono: "brand", ico: "payments", t: "¿Ya cayó tu salario?", s: "Marcalo para empezar a pagar", m: sal.total, btn: "Ya cayó", acc: { act: "llego", key: "sal" }, ir: { ir: "dinero" } });
   if (hon && !hon.ok && (dia >= 28 || dia <= 10)) {
     const iva = hon.xs.filter(x => /^IVA cobrado/.test(x.name)).reduce((a, x) => a + x.amount, 0);
     const aun = diasHasta(llegadaDe("30", k)) > 0;
-    pon({ id: "hon", nivel: aun ? 1 : 0, peso: aun ? 30 : 6, tono: "brand", ico: "payments", t: aun ? "Pronto llegan los honorarios" : "¿Ya llegaron los honorarios?", s: `${aun ? "Cerca del 30 · separá" : "Separá"} ${fmt(iva)} de IVA`, m: hon.total, btn: "Ya llegaron", acc: { act: "llego", key: "hon" }, ir: { ir: "dinero" } });
+    pon({ id: "hon", nivel: aun ? 1 : 0, peso: aun ? 30 : 6, tono: "brand", ico: "payments", t: aun ? "Pronto llegan los honorarios" : "¿Ya llegaron los honorarios?", s: `${aun ? "Cerca del 30. " : ""}De ahí, ${fmt(iva)} son de IVA`, m: hon.total, btn: "Ya llegaron", acc: { act: "llego", key: "hon" }, ir: { ir: "dinero" } });
   }
   if (t.free < -0.5) pon({ id: "falta", nivel: 0, peso: 4, tono: "danger", ico: "priority_high", t: `Te faltan ${fmt(-t.free)} para cubrir el mes`, s: "Bajá un gasto o agregá un ingreso y recalculá", btn: "Recalcular", acc: { act: "recalc" }, ir: { ir: "dinero" } });
   else if (t.free > 0.5) pon({ id: "libre", peso: 40, tono: "brand", ico: "savings", t: `Tenés ${fmt(t.free)} sin repartir`, s: "Al recalcular se van a lo siguiente de tu plan", btn: "Recalcular", acc: { act: "recalc" }, ir: { ir: "dinero" } });
@@ -252,7 +258,7 @@ function avisos() {
   const sem = semanaDe(k), envs = sobresDe(m).filter(x => x.amount > 0 && quedaDe(x) > 0);
   if (sem && sem.queda < -0.5) pon({ id: "sem", peso: 32, tono: "warn", ico: "speed", t: "Te pasaste del límite de la semana", s: `Llevás ${fmt(sem.gastado)} de ${fmt(sem.limite)}. Lo de más baja el de las próximas semanas.`, ir: { act: "semana" } });
   else { const { start } = periodDates(k), va = Math.min(1, (hoy - start) / (end - start + 864e5)), r = envs.map(x => ({ x, p: ENG.spentOf(x) / x.amount })).filter(o => va > 0.05 && o.p > va + 0.2).sort((a, b) => b.p - a.p)[0];
-    if (r) pon({ id: "rap", peso: 45, tono: "warn", ico: "speed", t: `Vas rápido en ${corto(r.x)}`, s: `Llevás ${Math.round(r.p * 100)}% y va ${Math.round(va * 100)}% del mes`, ir: { act: "env", id: r.x.id } }); }
+    if (r) pon({ id: "rap", peso: 45, tono: "warn", ico: "speed", t: `Cuidá el sobre ${corto(r.x)}`, s: `Ya usaste el ${Math.round(r.p * 100)}%. Quedan ${fmt(quedaDe(r.x))} para ${plural(Math.max(1, daysLeft(k)), "día", "días")}`, ir: { act: "env", id: r.x.id } }); }
   // Cortes de tarjeta en los próximos 3 días
   for (const c of S.debts.filter(x => x.kind === "card" && !x.closed && x.cut && !x.cancelar)) {
     let f = new Date(hoy.getFullYear(), hoy.getMonth(), c.cut); if (f < hoy) f = new Date(hoy.getFullYear(), hoy.getMonth() + 1, c.cut);
@@ -290,6 +296,10 @@ function vAvisos() {
 // Lo que te devuelven otras personas no es ingreso: cubre algo que ya está en los pagos, así que se resta de los dos lados
 const esDevolucion = x => x.source === "income" && (x.devolucion === true || /\bte (paga|repone|devuelve|debe)n?\b|\bsu parte\b|\bcuota \d+ de \d+\b/i.test(x.name));
 const valDe = x => x.paid ? x.paidAmount : x.amount;
+// Los cuatro grupos en que se reparte todo lo que sale. Cada uno tiene siempre el mismo color, en todas las pantallas
+const GRUPOS = [{ id: "deu", c: 1, nombre: "Deudas y tarjetas" }, { id: "dia", c: 2, nombre: "Día a día" }, { id: "casa", c: 3, nombre: "Casa y pagos fijos" }, { id: "aho", c: 4, nombre: "Ahorro" }];
+const grupoGasto = x => x.envelope ? "dia" : x.kind === "fund" || x.fundId || x.cat === "Fondos" ? "aho" : x.kind === "waterfall" || /^(Préstamos|Abonos|Tarjetas|Cuotas 0%)$/.test(x.cat || "") ? "deu" : "casa";
+const tortaDinero = (d, leyenda) => torta({ partes: d.destinos.map(x => ({ nombre: x.nombre, v: x.total, c: x.c })), centro: ["Este mes", fmt0(d.va)], leyenda, dice: "A dónde va el dinero del mes." });
 function dineroDe(m) {
   const inc = m.items.filter(x => x.source === "income" && valDe(x) > 0), suma = xs => ENG.r2(xs.reduce((a, x) => a + valDe(x), 0));
   const esSal = x => x.kind === "income" && !x.incId && x.name === (S.salaryName || "Salario líquido"), esHon = x => /^Honorarios|^IVA cobrado/.test(x.name);
@@ -298,32 +308,38 @@ function dineroDe(m) {
   const fuentes = [];
   if (inc.some(esSal)) fuentes.push(f("sal", "Salario", "work", inc.filter(esSal), 1, "salario: llega el 20"));
   if (inc.some(esHon)) fuentes.push(f("hon", "Honorarios", "receipt_long", inc.filter(esHon), 2, "honorarios: llegan cerca del 30"));
-  for (const x of otros) fuentes.push(f(x.id, x.kind === "carry" ? "Sobrante del mes anterior" : corto(x), x.kind === "carry" ? "history" : "add_card", [x], 3, x.kind === "carry" ? "sobrante: marcalo si ya lo tenés" : ""));
+  for (const x of otros) fuentes.push(f(x.id, x.kind === "carry" ? "Sobrante del mes anterior" : Mayus(corto(x).replace(/^Apoyo de la /, "")), x.kind === "carry" ? "history" : "add_card", [x], 3, ""));
   const gasto = m.items.filter(x => x.source === "salary" && (x.envelope ? x.amount > 0 : valDe(x) > 0));
-  const esFondo = x => x.kind === "fund" || x.fundId || x.cat === "Fondos", esAbono = x => x.kind === "waterfall" || x.cat === "Abonos";
   const v = x => x.envelope ? Math.max(x.amount, ENG.spentOf(x)) : valDe(x), tot = xs => ENG.r2(xs.reduce((a, x) => a + v(x), 0));
-  const sob = gasto.filter(x => x.envelope), fon = gasto.filter(x => !x.envelope && esFondo(x)), abo = gasto.filter(x => !x.envelope && !esFondo(x) && esAbono(x)), pag = gasto.filter(x => !x.envelope && !esFondo(x) && !esAbono(x));
-  const dev = suma(vuelve), pasado = ENG.r2(sob.reduce((a, x) => a + Math.max(0, ENG.spentOf(x) - x.amount), 0));
-  const destinos = [{ id: "pag", c: "k1", nombre: "Pagos y tarjetas", xs: pag, total: ENG.r2(tot(pag) - dev), nota: dev > 0.004 ? `Ya sin ${fmt(dev)} que te devuelven` : "" }, { id: "sob", c: "k2", nombre: "Sobres", xs: sob, total: tot(sob), nota: pasado > 0.004 ? `Con ${fmt(pasado)} que te pasaste` : "" }, { id: "fon", c: "k3", nombre: "Fondos de ahorro", xs: fon, total: tot(fon) }, { id: "abo", c: "k4", nombre: "Abono a deudas", xs: abo, total: tot(abo) }].filter(x => Math.abs(x.total) > 0.004);
-  return { fuentes, vuelve, dev, destinos, entran: ENG.r2(suma(inc) - dev), llego: ENG.r2(suma(inc.filter(x => x.paid)) - suma(vuelve.filter(x => x.paid))), va: ENG.r2(destinos.reduce((a, x) => a + x.total, 0)), traspasos: m.items.filter(x => x.source === "extra" && x.tag === "mine") };
+  const dev = suma(vuelve), pasado = ENG.r2(gasto.filter(x => x.envelope).reduce((a, x) => a + Math.max(0, ENG.spentOf(x) - x.amount), 0));
+  const destinos = GRUPOS.map(g => { const xs = gasto.filter(x => grupoGasto(x) === g.id); return Object.assign({ xs, total: tot(xs), nota: "" }, g); });
+  const de = id => destinos.find(x => x.id === id), casa = de("casa"), deu = de("deu"), quita = Math.min(dev, casa.total);
+  // Lo que te devuelven ya está pagado dentro de estos grupos: se resta para no contarlo como gasto tuyo
+  casa.total = ENG.r2(casa.total - quita); deu.total = ENG.r2(deu.total - (dev - quita));
+  if (dev > 0.004) (casa.total > 0.004 ? casa : deu).nota = `Sin contar ${fmt(dev)} que te devuelven`;
+  if (pasado > 0.004) de("dia").nota = `Incluye ${fmt(pasado)} que gastaste de más`;
+  return { fuentes, vuelve, dev, destinos: destinos.filter(x => Math.abs(x.total) > 0.004), entran: ENG.r2(suma(inc) - dev), llego: ENG.r2(suma(inc.filter(x => x.paid)) - suma(vuelve.filter(x => x.paid))), va: ENG.r2(destinos.reduce((a, x) => a + x.total, 0)), traspasos: m.items.filter(x => x.source === "extra" && x.tag === "mine") };
 }
 function vDinero() {
   const k = S.months[viewMonth] ? viewMonth : S.current, m = S.months[k], d = dineroDe(m), falta = ENG.r2(d.entran - d.llego), sobra = ENG.r2(d.entran - d.va);
-  const chip = Math.abs(sobra) < 0.5 ? `<span class="chip ok">${ms("check")}Todo repartido: sobran $0.00</span>` : sobra > 0 ? `<span class="chip warn">${ms("info")}Sin repartir: ${fmt(sobra)}</span>` : `<span class="chip danger">${ms("priority_high")}Te faltan ${fmt(-sobra)}</span>`;
+  const chip = Math.abs(sobra) < 0.5 ? `<span class="chip ok">${ms("check")}Cada dólar ya tiene destino</span>` : sobra > 0 ? `<span class="chip warn">${ms("info")}Sin destino: ${fmt(sobra)}</span>` : `<span class="chip danger">${ms("priority_high")}Te faltan ${fmt(-sobra)}</span>`;
   const fuente = f => {
-    const n = f.xs.length, x = f.xs[0], cuando = f.ok ? (x.paidAt ? `Llegó el ${fechaCorta(x.paidAt)}` : "Ya llegó") : Mayus(f.cuando.replace(/^[^:]+: /, "")) || "Todavía no llega";
+    const n = f.xs.length, x = f.xs[0], cuando = f.ok ? (x.kind === "carry" ? "Te quedó del mes pasado" : x.yaTengo ? "Ya lo tenés" : x.paidAt ? `Llegó el ${fechaCorta(x.paidAt)}` : "Ya llegó") : Mayus(f.cuando.replace(/^[^:]+: /, "")) || "Todavía no llega";
     const iva = f.id === "hon" ? f.xs.filter(y => /^IVA cobrado/.test(y.name)).reduce((a, y) => a + valDe(y), 0) : 0;
     return `<div class="row"><button class="chk" ${n > 1 ? `data-act="llego" data-key="${esc(f.id)}"` : `data-act="toggle" data-id="${esc(x.id)}"`} aria-pressed="${f.ok}" aria-label="${f.ok ? "Desmarcar" : "Marcar que llegó"}: ${esc(f.nombre)}"><span>${ICON.check}</span></button><button class="main" data-act="item" data-id="${esc(x.id)}"><span class="t">${esc(f.nombre)}</span><span class="m">${esc(cuando)}${iva ? ` · incluye ${fmt(iva)} de IVA` : ""}</span></button><div class="amt num">${fmt(f.total)}</div></div>`;
   };
-  const destino = x => plegable("va:" + x.id, `<div class="fila clave"><i class="k ${x.c}"></i><div><span class="t">${x.nombre}</span>${x.nota ? `<span class="s">${esc(x.nota)}</span>` : ""}</div><span class="der"><span class="m num">${fmt(x.total)}</span><span class="ms chev" aria-hidden="true">expand_more</span></span></div>`, `<div class="dentro">${x.xs.map(y => y.envelope ? `<div class="row"><button class="main" data-act="env" data-id="${esc(y.id)}"><span class="t">${esc(corto(y))}</span></button><div class="amt num">${fmt(Math.max(y.amount, ENG.spentOf(y)))}</div></div>` : rowItem(y, k)).join("")}</div>`);
-  const fijas = d.fuentes.filter(f => f.orden < 3), extra = d.fuentes.filter(f => f.orden === 3);
-  return `<div class="una"><div class="hero"><p class="lbl">${k === S.current ? "Este mes entran" : `En ${ENG.longLabel(k)} entraron`}</p><p class="cifra num">${money(d.entran)}</p><p class="sub">${falta > 0.004 ? `Ya llegaron <b>${fmt(d.llego)}</b> · faltan ${fmt(falta)}` : "Ya llegó todo"}</p><p class="chips">${chip}</p></div>
-    ${sec("De dónde viene")}<div class="grupo">${fijas.map(fuente).join("")}</div>
-    ${extra.length ? sec("Dinero extra", `<span class="nota num">${fmt(extra.reduce((a, f) => a + f.total, 0))}</span>`) + `<div class="grupo">${extra.map(fuente).join("")}</div>` : ""}
-    ${d.vuelve.length ? sec("Te devuelven", `<span class="nota">No es ingreso</span>`) + `<div class="grupo">${d.vuelve.map(x => fuente({ id: x.id, nombre: corto(x), xs: [x], ok: x.paid, total: valDe(x), cuando: "" })).join("")}</div>` : ""}
-    ${sec("A dónde va")}<div class="apilada" aria-hidden="true">${d.destinos.map(x => `<i class="${x.c}" data-w="${x.total / Math.max(d.va, 1) * 100}"></i>`).join("")}</div><div class="grupo">${d.destinos.map(destino).join("")}</div>
-    ${d.traspasos.length ? sec("Traspasos", `<span class="nota">No cuentan</span>`) + `<div class="grupo">${d.traspasos.map(x => rowItem(x, k)).join("")}</div>` : ""}
-    <div class="sec"></div><div class="grupo"><button class="fila sin-ico" data-act="flujo" aria-expanded="${abiertos.has("flujo")}"><div><span class="t">Qué se paga con cada ingreso</span><span class="s">Pago del 20, pago del 30 y dinero aparte</span></div><span class="ms chev" aria-hidden="true">${abiertos.has("flujo") ? "expand_less" : "expand_more"}</span></button></div>${abiertos.has("flujo") ? `<div class="sec"></div>${flujoHTML(m, k)}` : ""}</div>`;
+  const destino = x => plegable("va:" + x.id, `<div class="fila clave"><i class="k gk${x.c}"></i><div><span class="t">${x.nombre}</span><span class="s">${esc([`${Math.round(x.total / Math.max(d.va, 1) * 100)}% de tu dinero`, x.nota].filter(Boolean).join(" · "))}</span></div><span class="der"><span class="m num">${fmt(x.total)}</span>${chev()}</span></div>`, `<div class="dentro">${x.xs.map(y => y.envelope ? `<div class="row"><button class="main" data-act="env" data-id="${esc(y.id)}"><span class="t">${esc(corto(y))}</span></button><div class="amt num">${fmt(Math.max(y.amount, ENG.spentOf(y)))}</div></div>` : rowItem(y, k)).join("")}</div>`);
+  // Primero lo que falta por llegar, que es lo único que hay que marcar; lo que ya tenés queda guardado en una fila
+  const faltan = d.fuentes.filter(f => !f.ok), ya = d.fuentes.filter(f => f.ok), junta = ya.length > 2 && faltan.length > 0;
+  const listo = junta ? plegable("din:ya", `<div class="fila">${icoC("check", "ok")}<div><span class="t">Ya lo tenés</span><span class="s">${plural(ya.length, "ingreso", "ingresos")} de este mes</span></div><span class="der"><span class="m num">${fmt(ya.reduce((a, f) => a + f.total, 0))}</span>${chev()}</span></div>`, `<div class="dentro">${ya.map(fuente).join("")}</div>`) : ya.map(fuente).join("");
+  const honT = (d.fuentes.find(f => f.id === "hon") || { total: 0 }).total, banco = (S.nombres && S.nombres.cuentaImpuestos) || "la cuenta de impuestos";
+  const paso = x => `<div class="row"><button class="chk" data-act="toggle" data-id="${esc(x.id)}" aria-pressed="${!!x.paid}" aria-label="${x.paid ? "Desmarcar" : "Marcar como hecho"}: ${esc(x.name)}"><span>${ICON.check}</span></button><button class="main" data-act="item" data-id="${esc(x.id)}"><span class="t">Pasar de ${esc(banco)} a tu cuenta</span><span class="m">${honT > x.amount ? `Dejá ${fmt(honT - x.amount)} allá para impuestos` : "Es dinero tuyo: solo cambia de cuenta"}</span></button><div class="amt num">${fmt(x.amount)}</div></div>`;
+  return `<div class="una"><div class="hero"><p class="lbl">${k === S.current ? "Este mes entran" : `En ${ENG.longLabel(k)} entraron`}</p><p class="cifra num">${money(d.entran)}</p><p class="sub">${falta > 0.004 ? `Ya tenés <b>${fmt(d.llego)}</b> · faltan ${fmt(falta)}` : "Ya llegó todo"}</p><p class="chips">${chip}</p></div>
+    ${sec("A dónde va")}<div class="grupo">${tortaDinero(d, false)}${d.destinos.map(destino).join("")}</div>
+    ${sec("De dónde viene")}<div class="grupo">${faltan.map(fuente).join("")}${listo}</div>
+    ${sec("Te van a devolver", d.vuelve.length ? `<span class="nota">Lo pusiste vos</span>` : "")}<div class="grupo">${d.vuelve.map(x => fuente({ id: x.id, nombre: corto(x), xs: [x], ok: x.paid, total: valDe(x), cuando: "" })).join("")}${filaIr("handshake", "Quién te debe", "Tu libreta de préstamos a otros", 'data-ir="deben"')}</div>
+    ${d.traspasos.length ? sec("Pasar entre tus cuentas") + `<div class="grupo">${d.traspasos.map(paso).join("")}</div>` : ""}
+    <div class="sec"></div><div class="grupo"><button class="fila sin-ico" data-act="flujo" aria-expanded="${abiertos.has("flujo")}"><div><span class="t">Qué se paga con cada ingreso</span><span class="s">Con el salario del 20 y con los honorarios del 30</span></div><span class="ms chev" aria-hidden="true">${abiertos.has("flujo") ? "expand_less" : "expand_more"}</span></button></div>${abiertos.has("flujo") ? `<div class="sec"></div>${flujoHTML(m, k)}` : ""}</div>`;
 }
 
 // ---------- lo que entra y a dónde va, ingreso por ingreso ----------

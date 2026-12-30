@@ -526,7 +526,7 @@ function dlgClasificar(id) {
     });
 }
 
-const VERSION_APP = "2026-12-30 · 28";
+const VERSION_APP = "2026-12-30 · 29";
 
 // ---------- lo que entra y a dónde va ----------
 // Cada entrada de dinero con los pagos que se hacen con ese dinero debajo.
@@ -600,7 +600,7 @@ function verPago(id) {
   // Si el pago ya no existe (se marcó o el mes se recalculó), los avisos dicen cómo va todo
   viewMonth = S.current; diaSel = null; const m = S.months[S.current], gr = gruposPago(m, S.current).find(x => x.key === id || x.pw === id || x.items.some(i => i.id === id));
   if (!gr) { irA("avisos"); return; }
-  abiertos.add("pg:" + gr.key); if (view !== "mes") { view = "mes"; soltarPila(); } render();
+  abiertos.add("pg:" + gr.key); abiertos.add("pagos:mas"); if (view !== "mes") { view = "mes"; soltarPila(); } render();
   const el = [...document.querySelectorAll("details.pago")].find(x => x.dataset.mem === "pg:" + gr.key); if (el) el.scrollIntoView({ block: "center" });
 }
 // Las reposiciones que creó la app se quitan al desmarcarlas; las que ya venían en el plan solo vuelven a quedar pendientes
