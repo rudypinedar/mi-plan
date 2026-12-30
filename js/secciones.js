@@ -25,7 +25,14 @@ const enCero = d => d.closed || d.balance <= 0.5;
 const pagadoPct = d => Math.min(100, Math.max(0, (1 - d.balance / Math.max(d.initial || d.balance || 1, 1)) * 100));
 // A dónde va lo que sobra: la primera de tu orden que no esté en cero (deuda) o completa (fondo)
 function primeraDelOrden() {
-  return S.order.findIndex(id => { if (id.startsWith("fund:")) { const f = ENG.fundById(S, id.slice(5)); return !!(f && f.target && f.balance < f.target - 0.01); } const d = ENG.debtById(S, id); return !!(d && !d.closed && d.balance > 0.5 && d.start <= S.current); });
+  return S.order.findIndex(id => { if (id.startsWith("fund:")) { const f = ENG.fundById(S, id.slice(5)); return !!(f && ENG.recibeSobra(f, S.current) && !(f.target && f.balance >= f.target - 0.01)); } const d = ENG.debtById(S, id); return !!(d && !d.closed && d.balance > 0.5 && d.start <= S.current); });
+}
+// Cuándo recibe un fondo lo que sobra, y en qué meses lo entrega para un pago grande a deudas
+function sobraTxt(f) {
+  const nom = n => ENG.longLabel("2030-" + String(n).padStart(2, "0")).split(" ")[0].toLowerCase(), antes = f.sobraDesde && S.current < f.sobraDesde;
+  const desde = antes ? `Desde ${ENG.longLabel(f.sobraDesde).toLowerCase()}` : "";
+  if (Array.isArray(f.soltar)) return `${desde ? desde + " guarda" : "Guarda"} lo que sobra y lo paga a tus deudas en ${f.soltar.map(nom).join(" y ")}`;
+  return f.sobraHasta ? (S.current > f.sobraHasta ? "Ya no recibe lo que sobra" : `Recibe lo que sobre hasta ${ENG.longLabel(f.sobraHasta).toLowerCase()}`) : desde ? desde + " recibe lo que sobre" : "Recibe lo que sobre, según tu orden";
 }
 function filaDeuda(d, p, ahora) {
   const hito = enCeroEn(d, p), fut = d.start > S.current;
@@ -37,7 +44,7 @@ function ordenHTML(p, primera) {
   const filas = S.order.map((id, i) => {
     const esF = id.startsWith("fund:"), o = esF ? ENG.fundById(S, id.slice(5)) : ENG.debtById(S, id); if (!o) return "";
     const listo = esF ? (o.target && o.balance >= o.target - 0.01) : enCero(o);
-    const s = esF ? (listo ? "Fondo completo" : `Fondo · meta ${fmt0(o.target)}`) : o.closed ? "Cerrada" : listo ? "En cero" : o.start > S.current ? primeraCuota(o) : i === primera ? "Aquí va lo que sobra ahora" : debtLine(o);
+    const s = esF ? (listo ? "Fondo completo" : o.soltar || o.sobraHasta ? sobraTxt(o) : `Fondo · meta ${fmt0(o.target)}`) : o.closed ? "Cerrada" : listo ? "En cero" : o.start > S.current ? primeraCuota(o) : i === primera ? "Aquí va lo que sobra ahora" : debtLine(o);
     return `<div class="ordfila ${listo ? "lista" : ""}"><span class="rank num" aria-hidden="true">${i + 1}</span><div><span class="t">${esc(o.name)}</span><span class="s">${esc(s)}</span></div><span class="der"><button class="ibtn" data-act="up" data-i="${i}" aria-label="Subir ${esc(o.name)}" ${i === 0 ? "disabled" : ""}>${ICON.up}</button><button class="ibtn" data-act="down" data-i="${i}" aria-label="Bajar ${esc(o.name)}" ${i === S.order.length - 1 ? "disabled" : ""}>${ICON.down}</button></span></div>`;
   }).join("");
   return sec("Orden de pago", `<button class="enlace" data-act="order-mode">${ms("check")}Listo</button>`) + `<p class="pie-nota arriba">Lo que sobra cada mes se va a la primera de la lista que no esté en cero.</p><div class="grupo">${filas}</div>`;
@@ -57,7 +64,7 @@ function vDeudas() {
   if (orderMode) sig = ordenHTML(p, primera);
   else if (idPrimera) {
     const esF = idPrimera.startsWith("fund:"), o = esF ? ENG.fundById(S, idPrimera.slice(5)) : ENG.debtById(S, idPrimera);
-    const fila = esF ? `<button class="sobre" data-act="fund" data-id="${esc(o.id)}">${icoC(iconOf(o) || "savings", "dinero")}<span class="t">${esc(o.name)}</span><span class="m num">${fmt(o.balance)}<small class="de">de ${fmt0(o.target)}</small></span>${barra(o.balance / Math.max(o.target, 1) * 100)}<span class="s col">Fondo · aquí va lo que sobra cada mes</span></button>` : filaDeuda(o, p, true);
+    const fila = esF ? `<button class="sobre" data-act="fund" data-id="${esc(o.id)}">${icoC(iconOf(o) || "savings", "dinero")}<span class="t">${esc(o.name)}</span><span class="m num">${fmt(o.balance)}${o.target ? `<small class="de">de ${fmt0(o.target)}</small>` : ""}</span>${o.target ? barra(o.balance / Math.max(o.target, 1) * 100) : ""}<span class="s col">Fondo · aquí va lo que sobra cada mes</span></button>` : filaDeuda(o, p, true);
     sig = sec("Lo siguiente en pagarse", `<button class="enlace" data-act="order-mode">Cambiar el orden</button>`) + `<div class="grupo">${fila}</div>`;
   }
   const pos = d => { const i = S.order.indexOf(d.id); return i < 0 ? 999 : i; }, porOrden = (a, b) => pos(a) - pos(b) || b.balance - a.balance;
@@ -79,7 +86,7 @@ function vDeudas() {
 // ---------- Fondos ----------
 function aporteTxt(f, esteMes) {
   if (esteMes) return `Este mes: ${fmt(esteMes)}`;
-  if (S.order.includes("fund:" + f.id)) return "Recibe lo que sobre, según tu orden";
+  if (S.order.includes("fund:" + f.id)) return sobraTxt(f);
   const ahora = ENG.sched(f.schedule, S.current), sig = (f.schedule || []).find(e => e.from > S.current && e.amount > 0);
   return ahora > 0 ? `${fmt0(ahora)} al mes` : sig ? `Desde ${mesCorto(sig.from).toLowerCase()}: ${fmt0(sig.amount)} al mes` : f.target && f.balance >= f.target - 0.01 ? "Meta cumplida" : "Sin aporte fijo";
 }
@@ -93,7 +100,7 @@ function fondoHTML(f, x, esteMes) {
 }
 function vFondos() {
   const cur = S.months[S.current], porId = new Map(metas().map(x => [x.id, x]));
-  const esteMes = f => cur ? cur.items.filter(i => i.fundId === f.id).reduce((a, i) => a + (i.paid ? i.paidAmount : i.amount), 0) : 0;
+  const esteMes = f => cur ? cur.items.filter(i => i.fundId === f.id && i.source !== "income").reduce((a, i) => a + (i.paid ? i.paidAmount : i.amount), 0) : 0;
   const total = S.funds.reduce((a, f) => a + Math.max(0, f.balance), 0), aparta = S.funds.reduce((a, f) => a + esteMes(f), 0);
   const conMeta = S.funds.filter(f => f.target > 0), sinMeta = S.funds.filter(f => !(f.target > 0));
   const hero = `<div class="hero"><p class="lbl">Tenés ahorrado</p><p class="cifra num">${money(total)}</p><p class="sub">${S.funds.length ? `En ${plural(S.funds.length, "fondo", "fondos")}${aparta > 0.004 ? ` · este mes apartás <b class="resalte">${fmt(aparta)}</b>` : ""}` : "Todavía no tenés fondos."}</p></div>`;

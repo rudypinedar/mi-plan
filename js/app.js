@@ -254,7 +254,7 @@ function celebrate(before) {
   const hits = S.debts.filter(d => d.kind !== "installment" && !d.closed && (before.d[d.id] ?? 0) > 0.5 && d.balance <= 0.5);
   const fh = S.funds.filter(f => f.target && (before.f[f.id] ?? 0) < f.target - 0.01 && f.balance >= f.target - 0.01);
   if (!hits.length && !fh.length) return;
-  const nextId = S.order.find(id => id.startsWith("fund:") ? (() => { const f = ENG.fundById(S, id.slice(5)); return f && f.target && f.balance < f.target - 0.01; })() : (() => { const d = ENG.debtById(S, id); return d && !d.closed && d.balance > 0.5 && d.start <= S.current; })());
+  const nextId = S.order.find(id => id.startsWith("fund:") ? (() => { const f = ENG.fundById(S, id.slice(5)); return f && ENG.recibeSobra(f, S.current) && !(f.target && f.balance >= f.target - 0.01); })() : (() => { const d = ENG.debtById(S, id); return d && !d.closed && d.balance > 0.5 && d.start <= S.current; })());
   const nextName = nextId ? (nextId.startsWith("fund:") ? ENG.fundById(S, nextId.slice(5)).name : ENG.debtById(S, nextId).name) : null;
   const left = S.debts.filter(d => d.kind !== "installment" && !d.closed && d.balance > 0.5).length;
   const t = hits.length ? `¡${hits.map(h => h.name).join(" y ")} en cero!` : `¡${fh.map(f => f.name).join(" y ")} completo!`;
@@ -526,7 +526,7 @@ function dlgClasificar(id) {
     });
 }
 
-const VERSION_APP = "2026-12-28 · 27";
+const VERSION_APP = "2026-12-30 · 28";
 
 // ---------- lo que entra y a dónde va ----------
 // Cada entrada de dinero con los pagos que se hacen con ese dinero debajo.

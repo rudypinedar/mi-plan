@@ -2,7 +2,7 @@
 // La app: primero la red y, si no hay señal, la copia guardada.
 // Las letras de Google: primero la copia (no cambian).
 // Las llamadas al Sheet (Apps Script) nunca se guardan aquí.
-const CACHE = "miplan-v34";
+const CACHE = "miplan-v35";
 const BASE = ["./", "index.html", "css/tokens.css", "css/app.css", "js/tema.js", "js/motor.js", "js/calculos.js", "js/candado.js", "js/datos.js", "js/app.js", "js/pantallas.js", "js/secciones.js", "js/detalles.js", "js/efectos.js", "js/notificaciones.js", "manifest.json", "icono-v3.png", "icono-v3-192.png", "icono-v3-180.png", "badge-96.png", "fonts/geist-latin.woff2"];
 
 self.addEventListener("install", e => {

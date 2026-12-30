@@ -247,3 +247,47 @@ test("un puntual con su propia fecha de vencimiento la conserva, y recalcular no
   ENG.recalcular(s, k);
   assert.equal(it().paid, true); assert.equal(it().paidAt, "2030-01-25"); assert.equal(it().vence, "2030-03-05");
 });
+
+test("pagos grandes: el fondo guarda lo que sobra, lo entrega en sus meses y el dinero cuadra", () => {
+  const base = planEjemplo(); // deudas más grandes, para que haya varias entregas
+  for (const [id, saldo] of [["pre", 14000], ["fut", 9000]]) { const d = base.debts.find(x => x.id === id); d.balance = d.initial = saldo; }
+  const s = iniciar(base);
+  s.funds.push({ id: "abono", name: "Pagos grandes a deudas", balance: 0, target: null, schedule: [], payWith: "Ahorro", soltar: [5, 11], sobraDesde: "2030-07" });
+  s.funds.find(f => f.id === "emerg").sobraHasta = "2030-06";
+  s.order = ["tA", "tB", "fam", "fund:emerg", "fund:abono", "prf", "pre", "fut"];
+  s.oneoffs.push({ id: "liq", month: "2030-08", name: "Liquidar el préstamo familiar", cat: "Abonos", payWith: "FAMILIA 2", auto: "liquidar", debtId: "prf" }, { id: "bono", month: "2030-08", type: "income", name: "Bono", amount: 1200 });
+  const abono = () => ENG.fundById(s, "abono"), entregas = [];
+  for (let i = 0; i < 30; i++) {
+    const k = s.current, m = s.months[k], antes = abono().balance, de = f => m.items.filter(x => x.fundId === f && x.kind === "waterfall");
+    const saca = m.items.find(x => x.fundId === "abono" && x.source === "income");
+    if (k < "2030-07") assert.equal(de("abono").length, 0, `${k}: guardó antes de tiempo`);
+    if (k > "2030-06") assert.equal(de("emerg").length, 0, `${k}: la emergencia siguió recibiendo lo que sobra`);
+    if (saca) {
+      entregas.push(k);
+      assert.equal(de("abono").length, 0, `${k}: guardó y sacó el mismo mes`);
+      // Desmarcar devuelve el dinero al fondo
+      ENG.marcar(s, saca, true); assert.equal(abono().balance, ENG.r2(antes - saca.amount));
+      ENG.marcar(s, saca, false); assert.equal(abono().balance, antes);
+      if (abono().soltar.includes(+k.slice(5))) assert.ok(m.items.some(x => x.kind === "waterfall" && x.debtId && /plazo/.test(x.note)), `${k}: no hubo pago grande`);
+    } else if (k >= "2030-07" && m.items.some(x => x.kind === "waterfall" && ["pre", "fut"].includes(x.debtId))) assert.ok([5, 11].includes(+k.slice(5)) || entregas.length, `${k}: abonó fuera de los meses de pago grande`);
+    const libre = ENG.totals(m).free;
+    assert.ok(libre >= -0.005, `${k}: quedó en negativo (${libre})`);
+    if (quedaDestino(s, m)) assert.ok(Math.abs(libre) <= 0.01, `${k}: no cuadra en $0 (${libre})`);
+    const guarda = de("abono").reduce((a, x) => a + x.amount, 0);
+    pagarTodo(s, k);
+    const deben = s.debts.filter(d => s.order.includes(d.id) && !d.closed && d.balance > 0.5).reduce((a, d) => a + d.balance, 0);
+    assert.ok(!(guarda > 0.004 && deben > 0 && deben <= guarda), `${k}: guardó ${guarda} cuando ya alcanzaba para terminar`);
+    if (k === "2030-08") assert.ok(ENG.debtById(s, "prf").balance <= 0.01, "no quedó liquidado");
+    ENG.cerrarMes(s, k, { iniciarSiguiente: true, ahora: FECHA });
+    assert.deepEqual(problemas(s), [], `${k}: saldos negativos o NaN`);
+  }
+  assert.ok(entregas.length > 1, "hubo menos de dos entregas");
+  assert.ok(ENG.project(clonar(s)).debtFree || s.debts.every(d => d.closed || d.balance <= 0.5), "las deudas no terminan");
+});
+
+test("sin fondos de pagos grandes, el reparto de siempre no cambia", () => {
+  const s = planEjemplo(), f = s.funds.find(x => x.id === "emerg");
+  assert.equal(ENG.recibeSobra(f, "2030-05"), true);
+  assert.equal(ENG.recibeSobra(s.funds.find(x => x.id === "renta"), "2030-05"), false, "un fondo sin meta no recibe lo que sobra");
+  assert.equal(ENG.tocaSoltar(f, "2030-05"), false);
+});

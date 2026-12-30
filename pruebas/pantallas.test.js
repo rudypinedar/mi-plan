@@ -342,3 +342,14 @@ test("textos: el punto no queda suelto al inicio del renglón y lo escrito en un
   const campo = '<input value="Sofi · 3 cuotas"><button data-act="x" data-id="a · b">Listo</button>';
   assert.equal(u(campo), campo, "lo que se guarda queda igual");
 });
+
+test("pagos grandes: las pantallas dicen que el fondo guarda y en qué meses paga", () => {
+  const a = app(HOY, s => {
+    s.funds.push({ id: "abono", name: "Ahorro para pagos grandes", balance: 120, target: null, schedule: [], soltar: [5, 11] });
+    s.funds.find(f => f.id === "emerg").sobraHasta = ENG.keyAdd(s.current, 3); s.order = ["fund:abono", "fund:emerg", ...s.order.filter(x => !x.startsWith("fund:"))];
+  });
+  const dice = /Guarda lo que sobra y lo paga a tus deudas en mayo y noviembre/, limpio = (v, h) => assert.ok(!/\bundefined\b|\bNaN\b|\$0<\/small>/.test(h), `${v} muestra un dato roto`);
+  assert.match(a.ver("fondos"), dice); limpio("fondos", a.ver("fondos"));
+  assert.match(a.ver("deudas"), /aquí va lo que sobra cada mes/); limpio("deudas", a.ver("deudas"));
+  a.toca("order-mode", {}); assert.match(a.ver("deudas"), dice); assert.match(a.ver("deudas"), /Recibe lo que sobre hasta/);
+});

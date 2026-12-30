@@ -78,8 +78,13 @@
       const d = debtById(s, it.debtId);
       if (d) { const ratio = it.ratio ?? 1; const ds = it.debtSign ?? -1; d.balance = r2(Math.max(0, d.balance + sign * ds * amt * ratio)); }
     }
-    if (it.fundId) { const f = fundById(s, it.fundId); if (f) f.balance = r2(f.balance + sign * amt); }
+    if (it.fundId) { const f = fundById(s, it.fundId); if (f) f.balance = r2(f.balance + sign * (it.fundSign ?? 1) * amt); }
   }
+
+  // Un fondo puede recibir lo que sobra solo entre dos meses (sobraDesde / sobraHasta) y, si tiene
+  // "soltar" (p. ej. [5, 11]), guarda lo que sobra y en esos meses lo entrega para un pago grande a deudas.
+  const tocaSoltar = (f, k) => Array.isArray(f.soltar) && f.soltar.includes(+k.slice(5)) && !(f.sobraDesde && k < f.sobraDesde);
+  const recibeSobra = (f, k) => (f.target != null || Array.isArray(f.soltar)) && !(f.sobraDesde && k < f.sobraDesde) && !(f.sobraHasta && k > f.sobraHasta) && !tocaSoltar(f, k);
 
   function generate(s, k, opts = {}) {
     const isFirst = k === s.startKey;
@@ -116,6 +121,7 @@
     for (const o of one.filter(o => !o.type)) {
       let amount = o.amount;
       if (o.auto === "puenteRepay") amount = s.puente || 0;
+      if (o.auto === "liquidar") amount = r2(Math.max(0, proj[o.debtId] || 0)); // lo que quede de esa deuda después de la cuota
       if (!amount) continue;
       const it = add({ kind: "oneoff", name: o.name, cat: o.cat, payWith: o.payWith, amount, debtId: o.debtId, note: o.note });
       if (o.vence) it.vence = o.vence; // fecha de pago propia (compra que entra en el corte siguiente)
@@ -153,6 +159,16 @@
       if (o.auto === "cover") amount = free < 0 ? r2(-free) : 0;
       if (amount > 0) { add({ kind: "income", source: "income", name: o.name, cat: "Ingresos", amount, debtId: o.debtId, debtSign: o.debtSign, note: o.note }); free = r2(free + amount); if (o.auto === "cover" && o.debtId) s.puente = amount; }
     }
+    // Pago grande: el fondo entrega lo guardado en los meses que le tocan, o antes si ya alcanza para terminar
+    const soltado = new Set();
+    for (const f of s.funds.filter(f => Array.isArray(f.soltar) && !(f.sobraDesde && k < f.sobraDesde))) {
+      const resto = r2(s.order.reduce((a, id) => { const d = debtById(s, id); return a + (d && active(d, k) && proj[id] > 0.5 ? proj[id] : 0); }, 0));
+      if (!tocaSoltar(f, k) && !(resto > 0 && free + f.balance >= resto)) continue;
+      soltado.add(f.id); // este mes no guarda: va directo a deudas
+      const amount = r2(Math.min(f.balance, Math.max(0, resto - free))); if (amount <= 0.004) continue;
+      add({ kind: "income", source: "income", name: "Sacar de " + f.name.charAt(0).toLowerCase() + f.name.slice(1), cat: "Ingresos", payWith: f.payWith, amount, fundId: f.id, fundSign: -1, note: "Lo que guardaste para el pago grande" });
+      free = r2(free + amount);
+    }
     // extras
     const saleFixed = one.filter(o => o.type === "extra" && o.name.startsWith("Venta") && o.auto !== "saleRest").reduce((a, o) => a + o.amount, 0);
     const apoyo = items.filter(i => i.source === "income" && i.name.startsWith("Apoyo")).reduce((a, i) => a + i.amount, 0);
@@ -166,17 +182,17 @@
       for (const t of s.order) {
         if (free <= 0.004) break;
         if (t.startsWith("fund:")) {
-          const f = fundById(s, t.slice(5)); if (!f || f.target == null) continue;
+          const f = fundById(s, t.slice(5)); if (!f || !recibeSobra(f, k) || soltado.has(f.id)) continue;
           const planned = items.filter(i => i.fundId === f.id).reduce((a, i) => a + i.amount, 0);
-          const p = r2(Math.min(free, f.target - f.balance - planned)); if (p <= 0.004) continue;
-          add({ kind: "waterfall", name: "Fondo " + f.name.toLowerCase(), cat: "Fondos", payWith: "Cuenta de ahorro", amount: p, fundId: f.id, note: `Meta $${f.target.toLocaleString("en-US")}` }); free = r2(free - p); continue;
+          const p = r2(f.target == null ? free : Math.min(free, f.target - f.balance - planned)); if (p <= 0.004) continue;
+          add({ kind: "waterfall", name: (f.soltar || f.sobraHasta) && f.label ? f.label : "Fondo " + f.name.toLowerCase(), cat: "Fondos", payWith: f.payWith || "Cuenta de ahorro", amount: p, fundId: f.id, note: f.target == null ? "Se guarda para el próximo pago grande" : `Meta $${f.target.toLocaleString("en-US")}` }); free = r2(free - p); continue;
         }
         const d = debtById(s, t); if (!d || !active(d, k) || proj[t] <= 0.5) continue;
         let p = Math.min(free, proj[t]); if (d.cap != null) p = Math.min(p, d.cap); p = r2(p);
         if ((d.kind === "person" || d.round5) && p < proj[t] - 0.004) p = Math.floor(p / 5) * 5; // a familia: montos redondos (múltiplos de $5)
         if (p <= 0.004) continue;
         if (d.kind === "card" && cardItems[t]) { cardItems[t].amount = r2(cardItems[t].amount + p); cardItems[t].note = "Mínimo + abono fuerte"; }
-        else add({ kind: "waterfall", name: d.name + (d.kind === "person" ? " — abono" : " — abono extra"), cat: "Abonos", payWith: d.payWith, amount: p, debtId: t, note: d.kind === "loan" && d.auto ? "A capital, reduciendo plazo (día 10–12)" : "" });
+        else add({ kind: "waterfall", name: d.name + (d.kind === "person" ? " — abono" : " — abono extra"), cat: "Abonos", payWith: d.payWith, amount: p, debtId: t, note: soltado.size && d.kind === "loan" ? "Pago grande a capital: pedí que baje el plazo, no la cuota" : d.kind === "loan" && d.auto ? "A capital, reduciendo plazo (día 10–12)" : "" });
         proj[t] -= p; free = r2(free - p);
         if (d.kind === "card" && proj[t] <= 0.5) {
           if (cardItems[t]) cardItems[t].note = "¡Queda en cero!";
@@ -359,6 +375,6 @@
 
   return {
     seed, seedFechas, project, spentOf, generate, effect, totals, keyAdd, label, longLabel, sched, r2, uid, debtById, fundById,
-    deudaTotal, mesesOrdenados, buscarItem, marcar, anotarGasto, resumenCierre, cerrarMes, iniciarSiguiente, reabrirMes, recalcular, recibirSalario, porCancelar, pagosDeTarjeta, venceCompra,
+    deudaTotal, mesesOrdenados, buscarItem, marcar, anotarGasto, resumenCierre, cerrarMes, iniciarSiguiente, reabrirMes, recalcular, recibirSalario, porCancelar, pagosDeTarjeta, venceCompra, recibeSobra, tocaSoltar,
   };
 });
