@@ -157,7 +157,7 @@
     for (const o of one.filter(o => o.type === "income")) {
       let amount = o.amount || 0;
       if (o.auto === "cover") amount = free < 0 ? r2(-free) : 0;
-      if (amount > 0) { add({ kind: "income", source: "income", name: o.name, cat: "Ingresos", amount, debtId: o.debtId, debtSign: o.debtSign, note: o.note }); free = r2(free + amount); if (o.auto === "cover" && o.debtId) s.puente = amount; }
+      if (amount > 0) { add(Object.assign({ kind: "income", source: "income", name: o.name, cat: "Ingresos", amount, debtId: o.debtId, debtSign: o.debtSign, note: o.note }, yaLoTiene(o) ? { yaTengo: true } : null)); free = r2(free + amount); if (o.auto === "cover" && o.debtId) s.puente = amount; }
     }
     // Pago grande: el fondo entrega lo guardado en los meses que le tocan, o antes si ya alcanza para terminar
     const soltado = new Set();
@@ -299,12 +299,21 @@
     return it || null;
   }
 
-  // Arma el mes que sigue al último, con los saldos de hoy (y el salario ya recibido)
+  // Dinero que ya está en su cuenta y no tiene que marcar: el sobrante del mes anterior y lo que apartó antes
+  // para ese mes (o cualquier ingreso puntual con yaTengo: true, como una venta que le pagaron completa).
+  const yaLoTiene = o => o.yaTengo === true || o.tag === "apartado" || o.tag === "reserva-venta";
+  function recibirLoQueYaTiene(s, m) {
+    const xs = m.items.filter(i => i.source === "income" && !i.paid && i.amount > 0 && (i.kind === "carry" || i.yaTengo));
+    for (const it of xs) { it.paid = true; it.paidAmount = it.amount; it.autoRecibido = true; effect(s, it, 1); }
+    return xs;
+  }
+
+  // Arma el mes que sigue al último, con los saldos de hoy (y el salario y lo que ya tenía, recibidos)
   function iniciarSiguiente(s) {
     const last = mesesOrdenados(s).at(-1); const nk = keyAdd(last, 1);
     if (s.months[last].debtEnd == null) s.months[last].debtEnd = deudaTotal(s);
     const m = generate(s, nk); s.months[nk] = m; s.current = nk;
-    recibirSalario(s, m);
+    recibirSalario(s, m); recibirLoQueYaTiene(s, m);
     return m;
   }
 
@@ -320,13 +329,14 @@
     const used = new Set();
     for (const o of old.items.filter(i => i.paid && i.kind !== "manual")) {
       const n = m.items.find(i => !used.has(i.id) && i.name === o.name && i.kind === o.kind);
-      if (n) { used.add(n.id); if (n.autoPaid) { effect(s, n, -1); } n.paid = true; n.paidAmount = o.paidAmount; if (o.paidAt) n.paidAt = o.paidAt; effect(s, n, 1); }
+      if (n) { used.add(n.id); if (n.autoPaid) { effect(s, n, -1); } n.paid = true; n.paidAmount = o.autoRecibido && (o.kind === "carry" || o.yaTengo) && o.paidAmount === o.amount ? n.amount : o.paidAmount; if (o.paidAt) n.paidAt = o.paidAt; if (o.autoRecibido) n.autoRecibido = true; effect(s, n, 1); }
       else { m.items.push(o); effect(s, o, 1); }
     }
     for (const o of keepManual) { m.items.push(o); if (o.paid) effect(s, o, 1); }
     for (const o of old.items.filter(i => i.envelope)) { const n = m.items.find(i => i.envelope && i.recId === o.recId); if (n) n.spent = o.spent || []; else m.items.push(o); }
     if (old.closed) { m.closed = old.closed; m.summary = old.summary; m.debtEnd = old.debtEnd; }
     if (old.debtStart != null) m.debtStart = old.debtStart;
+    recibirLoQueYaTiene(s, m);
     s.months[k] = m;
     return m;
   }
@@ -375,6 +385,6 @@
 
   return {
     seed, seedFechas, project, spentOf, generate, effect, totals, keyAdd, label, longLabel, sched, r2, uid, debtById, fundById,
-    deudaTotal, mesesOrdenados, buscarItem, marcar, anotarGasto, resumenCierre, cerrarMes, iniciarSiguiente, reabrirMes, recalcular, recibirSalario, porCancelar, pagosDeTarjeta, venceCompra, recibeSobra, tocaSoltar,
+    deudaTotal, mesesOrdenados, buscarItem, marcar, anotarGasto, resumenCierre, cerrarMes, iniciarSiguiente, reabrirMes, recalcular, recibirSalario, recibirLoQueYaTiene, porCancelar, pagosDeTarjeta, venceCompra, recibeSobra, tocaSoltar,
   };
 });

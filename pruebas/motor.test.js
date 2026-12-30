@@ -178,12 +178,27 @@ test("al empezar el mes, el salario queda recibido solo (y los demás ingresos n
   const ingresos = r.siguiente.items.filter(i => i.source === "income");
   const sal = ingresos.find(i => i.name === (s.salaryName || "Salario líquido"));
   assert.ok(sal && sal.paid && sal.paidAmount === sal.amount, "el salario no quedó recibido");
-  assert.ok(ingresos.filter(i => i !== sal && i.amount > 0).every(i => !i.paid), "otro ingreso quedó recibido sin marcarlo");
+  assert.ok(ingresos.filter(i => i !== sal && i.kind !== "carry" && i.amount > 0).every(i => !i.paid), "otro ingreso quedó recibido sin marcarlo");
   const res = ENG.resumenCierre(s, s.current);
   assert.ok(!res.incPending.some(i => i === sal), "el salario no debe aparecer como pendiente al cerrar");
   ENG.recibirSalario(s, r.siguiente);
   assert.equal(ENG.totals(r.siguiente).inc, ENG.totals(r.siguiente).inc, "llamarlo dos veces no duplica");
   assert.equal(r.siguiente.items.filter(i => i === sal && i.paid).length, 1);
+});
+
+test("el sobrante y lo que ya estaba apartado se dan por recibidos solos", () => {
+  const s = iniciar(planEjemplo()), nk = ENG.keyAdd(s.current, 1); pagarTodo(s, s.current);
+  s.carryIncome = { [nk]: 123.45 };
+  s.oneoffs.push({ id: "ap", month: nk, type: "income", name: "De lo que apartaste", amount: 40, tag: "apartado" }, { id: "vt", month: nk, type: "income", name: "Venta que ya te pagaron", amount: 60, yaTengo: true }, { id: "pd", month: nk, type: "income", name: "Ana te paga", amount: 15 });
+  const m = ENG.iniciarSiguiente(s), de = n => m.items.find(i => i.name === n);
+  for (const n of ["Sobrante del mes anterior", "De lo que apartaste", "Venta que ya te pagaron"]) assert.ok(de(n).paid && de(n).autoRecibido && de(n).paidAmount === de(n).amount, `${n} pide que lo marqués`);
+  assert.ok(!de("Ana te paga").paid, "lo que debe otra persona no se da por recibido");
+  // Si después sobra más y se recalcula, también queda recibido y no se duplica
+  s.carryIncome[nk] = 150; const libre = ENG.totals(m).inc, r = ENG.recalcular(s, nk);
+  assert.equal(r.items.filter(i => i.kind === "carry" && i.source === "income").length, 1);
+  assert.ok(r.items.filter(i => i.source === "income" && (i.kind === "carry" || i.yaTengo)).every(i => i.paid));
+  assert.equal(r.items.find(i => i.kind === "carry" && i.source === "income").paidAmount, 150, "se quedó con el sobrante viejo");
+  assert.equal(ENG.totals(r).inc, ENG.r2(libre + 26.55));
 });
 
 test("tarjeta para cancelar: avisa solo cuando no tiene saldo, cuotas ni cargos", () => {
